@@ -1,6 +1,6 @@
 ---
 statut: actif
-verifie_le: 2026-11-25
+verifie_le: 2026-12-01
 sources:
   - rhDemo/Jenkinsfile-FixCVE
   - rhDemo/scripts/fixcve-auto.py
@@ -47,7 +47,7 @@ Les règles métier sont isolées (choix expliqués dans [FIXCVE_REGLES_METIER.m
 
 - **`fixcve_lib/rules.py`** : seuils CVSS, images surveillées et remédiables, constantes de cycle (haltes, délais), et la **nature du composant** (`component_kind` : `project_maven`, `project_npm`, `jar_embedded_js`, `image_os`, `image_embedded_jar`), calculée une fois à la détection et qui dit où se fait la montée et quels critères A s'appliquent. Aucune de ces valeurs n'est recopiée ailleurs (contrôlé par `tests/test_rules.py`).
 - **`fixcve_lib/policy.py`** : table de décision par finding (`decide`, sur des valeurs simples).
-- **`fixcve_lib/cycle.py`** : règles de cycle du poller (haltes, mémoire « même cause », verdict de la validation), fonctions pures. Le poller (`fixcve_lib/poller.py`, avec `jenkins.py` et `gitops.py`) n'exécute que les effets (Jenkins, git, journal) puis installe le nouvel état calculé ; un push en échec laisse l'état inchangé. Il lance les étapes `fixcve-*.py` en sous-processus, comme le skill `/fixcve`, et les lit par leur ligne de résultat. Le jeton Jenkins passe dans un en-tête HTTP et le jeton Codeberg par `GIT_ASKPASS`, jamais en argument de commande.
+- **`fixcve_lib/cycle.py`** : règles de cycle du poller (haltes, mémoire « même cause », verdict de la validation), fonctions pures. Le poller (`fixcve_lib/poller.py`, avec `jenkins.py` et `gitops.py`) n'exécute que les effets (Jenkins, git, journal) puis installe le nouvel état calculé ; un push en échec laisse l'état inchangé. `fetch` et `push` vers Codeberg sont rejoués jusqu'à trois fois sur erreur réseau transitoire (408, 429, 5xx, DNS, connexion), jamais sur un refus d'authentification ; seul un push refusé parce qu'origin a avancé déclenche le rejeu des commits du bot. Il lance les étapes `fixcve-*.py` en sous-processus, comme le skill `/fixcve`, et les lit par leur ligne de résultat. Le jeton Jenkins passe dans un en-tête HTTP et le jeton Codeberg par `GIT_ASKPASS`, jamais en argument de commande.
 
 ### Étapes et sources de vérité
 

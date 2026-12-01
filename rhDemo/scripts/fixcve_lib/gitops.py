@@ -4,9 +4,11 @@ Commandes lancées par liste d'arguments (aucun shell). Le jeton Codeberg n'est 
 git le demande à GIT_ASKPASS, script sans secret qui le relit dans l'environnement.
 """
 import os
+import re
 import stat
 import subprocess
 import tempfile
+import time
 
 BOT_NAME = "RHDemo FixCVE Bot"
 BOT_EMAIL = "fixcve-bot@leuwen-lc.fr"
@@ -38,26 +40,57 @@ def bot_environment(env, askpass_dir):
     return out
 
 
+# Erreurs réseau transitoires de fetch/push vers Codeberg (passage #300 : 504 du frontal) : mêmes
+# codes HTTP que jenkins.py. Une erreur d'authentification (401/403) n'est jamais rejouée.
+_TRANSIENT_GIT_ERROR = re.compile(
+    r"returned error: (408|429|50[0234])|RPC failed; (HTTP (408|429|50[0234])|curl \d+)"
+    r"|Could not resolve host|Failed to connect|Connection (timed out|reset|refused)"
+    r"|Operation timed out|SSL_read|gnutls_handshake|early EOF", re.IGNORECASE)
+NETWORK_COMMANDS = ("fetch", "push")
+# Attente avant chaque nouvel essai (s) : 3 essais supplémentaires, ~2 min au plus.
+NETWORK_RETRY_DELAYS = (10, 30, 60)
+
+
+def is_transient_git_error(stderr):
+    return bool(_TRANSIENT_GIT_ERROR.search(stderr or ""))
+
+
 class GitError(Exception):
     pass
 
 
 class Git:
-    def __init__(self, repo, branch, log, env=None, dry_run=False):
+    def __init__(self, repo, branch, log, env=None, dry_run=False, retry_delays=NETWORK_RETRY_DELAYS):
         self.repo = repo
         self.branch = branch
         self.log = log
         self.env = env if env is not None else dict(os.environ)
         self.dry_run = dry_run
+        self.retry_delays = retry_delays
+        self.push_error = ""
 
     # --- exécution -------------------------------------------------------------------------
     def run(self, *args, check=True, quiet=True):
-        """`quiet` : sortie capturée ; sinon elle va dans la console du job (commit, revert)."""
-        proc = subprocess.run(["git", *args], cwd=self.repo, env=self.env, text=True,
-                              capture_output=quiet, stdout=None if quiet else 2)
+        """`quiet` : sortie capturée ; sinon elle va dans la console du job (commit, revert).
+        fetch/push : rejoués sur erreur réseau transitoire (un push déjà reçu par le serveur malgré
+        l'erreur est sans effet au nouvel essai : « Everything up-to-date »)."""
+        proc = self._run_once(args, quiet)
+        if args and args[0] in NETWORK_COMMANDS:
+            for attempt, delay in enumerate(self.retry_delays, start=1):
+                if proc.returncode == 0 or not is_transient_git_error(proc.stderr):
+                    break
+                reason = (proc.stderr or "").strip().splitlines()[-1][:200]
+                self.log(f"git {args[0]} : erreur réseau transitoire ({reason}) — nouvel essai dans {delay} s "
+                         f"({attempt}/{len(self.retry_delays)}).")
+                time.sleep(delay)
+                proc = self._run_once(args, quiet)
         if check and proc.returncode != 0:
             raise GitError(f"git {' '.join(args[:2])} : code {proc.returncode} {(proc.stderr or '').strip()[:500]}")
         return proc
+
+    def _run_once(self, args, quiet):
+        return subprocess.run(["git", *args], cwd=self.repo, env=self.env, text=True,
+                              capture_output=quiet, stdout=None if quiet else 2)
 
     def ok(self, *args):
         return self.run(*args, check=False).returncode == 0
@@ -104,17 +137,28 @@ class Git:
 
     # --- push ------------------------------------------------------------------------------
     def push_raw(self):
+        """True si poussé ; sinon False, stderr de git dans `push_error`."""
         if self.dry_run:
             self.log(f"DRY_RUN : push omis ({self.out('log', '-1', '--format=%h %s')}).")
             return True
-        return self.ok("push", "--quiet", "origin", f"HEAD:refs/heads/{self.branch}")
+        proc = self.run("push", "--quiet", "origin", f"HEAD:refs/heads/{self.branch}", check=False)
+        self.push_error = "" if proc.returncode == 0 else (proc.stderr or "").strip()
+        return proc.returncode == 0
+
+    def push_rejected_behind(self):
+        """Dernier push refusé parce qu'origin a avancé (`! [rejected] … (fetch first|non-fast-forward)`),
+        à distinguer d'un refus du serveur (`[remote rejected]`), d'un jeton refusé ou d'une panne."""
+        return "[rejected]" in self.push_error
 
     def push(self):
         """Push des commits du bot. Refusé parce qu'origin a avancé pendant le cycle (merge Renovate,
-        push manuel) : commits du bot rejoués sur origin puis repoussés. Échec définitif : GitError,
-        le passage s'arrête sans écrire l'état et le suivant recommence (checkout neuf)."""
+        push manuel) : commits du bot rejoués sur origin puis repoussés. Échec définitif (dont toute
+        autre cause de refus) : GitError, le passage s'arrête sans écrire l'état et le suivant
+        recommence (checkout neuf)."""
         if self.push_raw():
             return
+        if not self.push_rejected_behind():
+            raise GitError(f"git push : {self.push_error[:500]}")
         self.log(f"Push refusé : origin/{self.branch} a avancé pendant le cycle — rejeu des commits du bot.")
         self.run("fetch", "--quiet", "origin", f"+refs/heads/{self.branch}:refs/remotes/origin/{self.branch}")
         if not self.rebase_bot_commits_onto_origin():
@@ -137,7 +181,9 @@ class Git:
                      "cycle abandonnés, le passage suivant recommence.")
             return False
         if not self.push_raw():
-            self.log("Rebase des commits du bot sur origin réussi mais push refusé — nouvel essai au prochain passage.")
+            reason = (self.push_error.splitlines() or ["?"])[-1][:200]
+            self.log(f"Rebase des commits du bot sur origin réussi mais push refusé ({reason}) — nouvel essai au "
+                     "prochain passage.")
             return False
         self.log(f"Branche locale '{branch}' divergente : commits du bot rejoués sur origin et poussés.")
         return True

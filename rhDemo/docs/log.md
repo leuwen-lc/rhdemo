@@ -561,3 +561,7 @@ Exception assumée à l'immuabilité : dans ce journal et dans les docs `histori
 ## [2026-11-25] ingest | RHDemo-Scripts : issues de la première analyse SonarQube
 
 - Fichiers secrets temporaires de la rotation (kubeconfig de vérification, trousseau GPG) : `XDG_RUNTIME_DIR` (en mémoire, privé à l'utilisateur) avant `/dev/shm` ([SECURITE_JENKINS_SERVICEACCOUNT_RBAC.md](SECURITE_JENKINS_SERVICEACCOUNT_RBAC.md)). Expressions régulières à retour arrière coûteux réécrites ; regex de validation en `re.ASCII` (`\d` n'accepte plus de chiffres Unicode). Tests : un seul appel par bloc `assertRaises`, helpers communs en mixins. Restent les issues de complexité cognitive (S3776).
+
+## [2026-12-01] ingest | fixcve-auto : erreurs réseau transitoires de git
+
+- Passage #300 de `RHDemo-FixCVE` en échec sur un 504 de Codeberg au `git fetch`. `fetch`/`push` rejoués sur erreur réseau transitoire ; un push refusé pour une autre raison qu'origin ayant avancé n'est plus annoncé comme tel ni suivi d'un rejeu ([FIXCVE_AUTO.md](FIXCVE_AUTO.md), [FIXCVE_AUTO_INCIDENTS.md](FIXCVE_AUTO_INCIDENTS.md)).

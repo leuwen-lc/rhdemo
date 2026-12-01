@@ -1,12 +1,15 @@
 """fixcve_lib/gitops.py : rejeu des commits du bot sur origin, rollback, dépôts git locaux.
 (Anciens tests de fixcve-git-sync.sh, portés sur le module Python.)"""
+import http.server
 import os
 import subprocess
 import tempfile
+import threading
 import unittest
+from unittest import mock
 
 import helpers  # noqa: F401  (chemin de fixcve_lib)
-from fixcve_lib.gitops import BOT_NAME as BOT, Git
+from fixcve_lib.gitops import BOT_NAME as BOT, Git, GitError, is_transient_git_error
 
 BRANCH = "evo"
 
@@ -87,6 +90,122 @@ class GitSyncTest(unittest.TestCase):
         bot_git(self.clone, self.logs, dry_run=True).push()
         self.assertEqual(git(self.origin, "log", "-1", "--format=%s", BRANCH), "base")
         self.assertIn("DRY_RUN : push omis", self.logs[-1])
+
+
+class _StatusHandler(http.server.BaseHTTPRequestHandler):
+    """Faux Codeberg : répond toujours `status` (504 du frontal, 403 jeton refusé…)."""
+    status = 504
+    hits = 0
+
+    def do_GET(self):
+        type(self).hits += 1
+        self.send_response(self.status)
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
+    def log_message(self, *args):
+        pass
+
+
+class NetworkRetryTest(unittest.TestCase):
+    """Passage #300 : un 504 de Codeberg sur `git fetch` ne doit plus faire échouer le passage
+    du premier coup ; une erreur non transitoire n'est jamais rejouée."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.repo = os.path.join(self.tmp.name, "repo")
+        git(self.tmp.name, "init", "-q", "-b", BRANCH, self.repo)
+        self.logs = []
+
+    def _serve(self, status):
+        handler = type("H", (_StatusHandler,), {"status": status, "hits": 0})
+        server = http.server.HTTPServer(("127.0.0.1", 0), handler)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        git(self.repo, "remote", "add", "origin", f"http://127.0.0.1:{server.server_port}/depot.git")
+        return handler
+
+    def _git(self):
+        env = dict(os.environ, GIT_CONFIG_GLOBAL="/dev/null", GIT_TERMINAL_PROMPT="0")
+        return Git(self.repo, BRANCH, self.logs.append, env=env, retry_delays=(0, 0, 0))
+
+    def test_504_rejoue_puis_gitError(self):
+        handler = self._serve(504)
+        with self.assertRaises(GitError) as ctx:
+            self._git().checkout_branch()
+        self.assertIn("504", str(ctx.exception))
+        self.assertEqual(len([m for m in self.logs if "erreur réseau transitoire" in m]), 3)
+        self.assertGreaterEqual(handler.hits, 4)
+
+    def test_403_jamais_rejoue(self):
+        self._serve(403)
+        with self.assertRaises(GitError):
+            self._git().checkout_branch()
+        self.assertFalse(any("transitoire" in m for m in self.logs))
+
+    def test_reussite_apres_erreur_transitoire(self):
+        fail = subprocess.CompletedProcess([], 128, "", "fatal: unable to access 'x': The requested URL returned error: 504")
+        ok = subprocess.CompletedProcess([], 0, "", "")
+        with mock.patch.object(Git, "_run_once", side_effect=[fail, fail, ok]) as run_once:
+            self.assertEqual(self._git().run("fetch", "origin").returncode, 0)
+        self.assertEqual(run_once.call_count, 3)
+        self.assertEqual(len(self.logs), 2)
+
+    def test_commande_locale_jamais_rejouee(self):
+        fail = subprocess.CompletedProcess([], 1, "", "error: RPC failed; HTTP 504")
+        with mock.patch.object(Git, "_run_once", return_value=fail) as run_once:
+            self.assertFalse(self._git().ok("rebase", "origin/evo"))
+        self.assertEqual(run_once.call_count, 1)
+
+    def test_detection_des_erreurs_transitoires(self):
+        for err in ("error: RPC failed; HTTP 502 curl 22 The requested URL returned error: 502",
+                    "error: RPC failed; curl 56 GnuTLS recv error (-9)",
+                    "fatal: unable to access 'x': Could not resolve host: codeberg.org",
+                    "fatal: unable to access 'x': Failed to connect to codeberg.org port 443",
+                    "fatal: early EOF"):
+            self.assertTrue(is_transient_git_error(err), err)
+        for err in ("fatal: unable to access 'x': The requested URL returned error: 403",
+                    "fatal: Authentication failed for 'x'",
+                    " ! [rejected]        HEAD -> evo (fetch first)", "", None):
+            self.assertFalse(is_transient_git_error(err), err)
+
+
+class PushFailureTest(unittest.TestCase):
+    """Un push en échec pour une autre raison qu'origin ayant avancé n'est plus présenté comme tel."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.logs = []
+
+    def test_push_refuse_par_le_serveur_sans_rejeu(self):
+        t = self.tmp.name
+        origin, clone = os.path.join(t, "origin.git"), os.path.join(t, "clone")
+        git(t, "init", "-q", "--bare", "-b", BRANCH, origin)
+        git(t, "clone", "-q", origin, clone)
+        git(clone, "checkout", "-q", "-B", BRANCH)
+        commit_file(clone, "base.txt", "base", "base")
+        git(clone, "push", "-q", "origin", BRANCH)
+        hook = os.path.join(origin, "hooks", "pre-receive")
+        with open(hook, "w") as f:
+            f.write("#!/bin/sh\necho 'branche protegee' >&2\nexit 1\n")
+        os.chmod(hook, 0o755)
+        commit_file(clone, "fix.txt", "fix", "fix(security): corriger x", author=BOT)
+        with self.assertRaises(GitError) as ctx:
+            bot_git(clone, self.logs).push()
+        self.assertIn("remote rejected", str(ctx.exception))
+        self.assertFalse(any("a avancé" in m for m in self.logs))
+
+    def test_push_inaccessible_sans_rejeu(self):
+        repo = os.path.join(self.tmp.name, "repo")
+        git(self.tmp.name, "init", "-q", "-b", BRANCH, repo)
+        commit_file(repo, "a.txt", "a", "a", author=BOT)
+        git(repo, "remote", "add", "origin", os.path.join(self.tmp.name, "absent.git"))
+        with self.assertRaises(GitError):
+            bot_git(repo, self.logs).push()
+        self.assertFalse(any("a avancé" in m for m in self.logs))
 
 
 class FixCommitHelpersTest(unittest.TestCase):

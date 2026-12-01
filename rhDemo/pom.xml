@@ -33,6 +33,10 @@
 		<springdoc-openapi.version>3.2.1</springdoc-openapi.version>
 		<!-- Fix CVE-2026-116830 : tomcat-embed-core 11.0.27 -> 11.0.29 -->
 		<tomcat.version>11.0.29</tomcat.version>
+		<!-- Fix CVE-2026-133442 : hibernate-core 7.4.15.Final -> 7.4.17.Final -->
+		<hibernate.version>7.4.17.Final</hibernate.version>
+		<!-- Fix CVE-2026-134841, CVE-2026-134842, CVE-2026-134843, CVE-2026-134844, CVE-2026-134845, CVE-2026-134848, GHSA-36wf-f6m2-v42m, GHSA-3mrw-838h-x9j9, GHSA-4743-5rfh-f7mp, GHSA-6rxc-3r4p-gpff, GHSA-cww3-qmc2-mjmr, GHSA-j75g-99q3-vr5c : postgresql 42.7.14 -> 42.7.15 -->
+		<postgresql.version>42.7.15</postgresql.version>
 	</properties>
 
 	<dependencies>

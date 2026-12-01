@@ -4,6 +4,15 @@ Ce document trace les vulnérabilités critiques détectées et les actions de r
 
 ---
 
+## org.hibernate.orm:hibernate-core, org.postgresql:postgresql (build #1147)
+
+- **Date** : 2026-12-01 — **Outil** : OWASP Dependency-Check — **Source** : `fixcve-auto` (procédure déterministe)
+- **Remédiation automatique** :
+  - `org.hibernate.orm:hibernate-core` 7.4.15.Final → 7.4.17.Final (CVE-2026-133442, CVSS 8.6)
+  - `org.postgresql:postgresql` 42.7.14 → 42.7.15 (CVE-2026-134841, CVE-2026-134842, CVE-2026-134843, CVE-2026-134844, CVE-2026-134845, CVE-2026-134848, GHSA-36wf-f6m2-v42m, GHSA-3mrw-838h-x9j9, GHSA-4743-5rfh-f7mp, GHSA-6rxc-3r4p-gpff, GHSA-cww3-qmc2-mjmr, GHSA-j75g-99q3-vr5c, CVSS 8.1)
+
+---
+
 ## org.apache.tomcat.embed:tomcat-embed-core, org.springframework.boot:spring-boot-actuator, org.springframework.boot:spring-boot-security (build #1113)
 
 - **Date** : 2026-11-24 — **Outil** : OWASP Dependency-Check — **Source** : `fixcve-auto` (procédure déterministe)

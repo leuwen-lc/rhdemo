@@ -88,9 +88,16 @@ spring:
 
 server:
   port: 9000
-  # Support des headers X-Forwarded-* si derrière un reverse proxy
-  # En local direct, cette option est ignorée
-  forward-headers-strategy: framework
+  # En-têtes de proxy traités par le ForwardedHeaderFilter de Spring (commun à tous les profils).
+  # Ils servent aux URL absolues (redirect_uri OAuth2, post_logout_redirect_uri).
+  # naming x-forwarded : seuls les X-Forwarded-* (écrasés par nginx/NGF) sont lus ; l'en-tête
+  # Forwarded (RFC 7239), qui primerait sinon, est ignoré même si le proxy le laissait passer.
+  # En local direct (sans en-têtes de proxy), le filtre n'a pas d'effet.
+  request:
+    header:
+      forwarded:
+        strategy: framework
+        naming: x-forwarded
   # Redirections relatives (défaut Spring Boot 4.2, explicité ici) : le ForwardedHeaderFilter
   # répond "303 See Other" avec un Location relatif, résolu par le navigateur. L'URL publique
   # ne dépend plus des en-têtes X-Forwarded-* (défense en profondeur contre leur injection).

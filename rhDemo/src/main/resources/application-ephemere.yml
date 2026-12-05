@@ -38,10 +38,8 @@ spring:
 
 # Configuration serveur pour reverse proxy
 server:
-  # Utiliser les headers X-Forwarded-* du proxy pour construire les URLs absolues
-  # (redirect_uri OAuth2, post_logout_redirect_uri). Les redirections internes sont
-  # relatives (use-relative-redirects, application.yml) et n'en dépendent pas.
-  forward-headers-strategy: framework
+  # En-têtes X-Forwarded-* et redirections relatives : configurés dans application.yml
+  # (server.request.header.forwarded, server.tomcat.servlet.use-relative-redirects).
 
   # Configuration des cookies de session pour environnement HTTPS
   servlet:

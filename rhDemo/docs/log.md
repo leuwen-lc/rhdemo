@@ -581,3 +581,9 @@ Exception assumée à l'immuabilité : dans ce journal et dans les docs `histori
 - Choix conservé et explicité dans `application.yml` ; healthchecks étendus au code 303 ; raison consignée dans [DECISIONS.md](DECISIONS.md#pourquoi-des-redirections-relatives-en-303-).
 - Commentaires `server.forward-headers-strategy` (`application-ephemere.yml`, `application-stagingkub.yml`) et [PARAMETRAGE-APPLICATIF-AVEC-KUB.md](PARAMETRAGE-APPLICATIF-AVEC-KUB.md) précisés : seules les URL absolues dépendent encore des en-têtes `X-Forwarded-*`.
 
+## [2026-12-05] ingest | Migration de server.forward-headers-strategy (dépréciée en Spring Boot 4.2)
+
+- `server.forward-headers-strategy` (dépréciée, suppression prévue en 4.4) remplacée par `server.request.header.forwarded.strategy: framework`, centralisée dans `application.yml` (retirée de `application-ephemere.yml` et `application-stagingkub.yml`).
+- `server.request.header.forwarded.naming: x-forwarded` explicité : Spring ignore l'en-tête `Forwarded` (RFC 7239), en plus de sa suppression par nginx et NGF ([DECISIONS.md](DECISIONS.md#pourquoi-des-redirections-relatives-en-303-)). Vérifié par un test MockMvc temporaire : un `Forwarded: host=evil.example` seul n'influence plus le `redirect_uri` OAuth2.
+- Javadoc de `KeycloakLogoutSuccessHandler` et [PARAMETRAGE-APPLICATIF-AVEC-KUB.md](PARAMETRAGE-APPLICATIF-AVEC-KUB.md) alignés.
+

@@ -161,7 +161,7 @@ public class KeycloakLogoutSuccessHandler implements LogoutSuccessHandler {
     /**
      * Construit l'URL de base à partir de la requête.
      *
-     * ForwardedHeaderFilter (activé par server.forward-headers-strategy: framework) a déjà
+     * ForwardedHeaderFilter (activé par server.request.header.forwarded.strategy: framework) a déjà
      * traité les headers X-Forwarded-* et corrigé request.getScheme(), getServerName(),
      * getServerPort() avec les valeurs du proxy. Il a également supprimé ces headers du wrapper
      * de requête, rendant toute lecture directe via getHeader() inutile et trompeuse.

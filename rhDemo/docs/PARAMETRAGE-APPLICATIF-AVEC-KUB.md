@@ -68,9 +68,6 @@ spring:
             token-uri: http://keycloak:8080/realms/RHDemo/...  # ← Service Kubernetes
             jwk-set-uri: http://keycloak:8080/realms/RHDemo/...
 
-server:
-  forward-headers-strategy: framework  # ← Support reverse proxy nginx
-
 management:
   endpoints:
     web:
@@ -78,7 +75,7 @@ management:
         include: '*'  # ← Tous les endpoints actuator
 ```
 
-Les redirections internes sont relatives (`server.tomcat.servlet.use-relative-redirects`, hérité de `application.yml`) : seules les URL absolues (`redirect_uri` OAuth2, `post_logout_redirect_uri`) dépendent des en-têtes `X-Forwarded-*` fixés par NGF. Voir [DECISIONS.md](DECISIONS.md#pourquoi-des-redirections-relatives-en-303-).
+La gestion des en-têtes de proxy est héritée de `application.yml` : `server.request.header.forwarded` (stratégie `framework`, seuls les `X-Forwarded-*` sont lus, l'en-tête `Forwarded` est ignoré) et redirections internes relatives (`server.tomcat.servlet.use-relative-redirects`). Seules les URL absolues (`redirect_uri` OAuth2, `post_logout_redirect_uri`) dépendent des en-têtes `X-Forwarded-*` fixés par NGF. Voir [DECISIONS.md](DECISIONS.md#pourquoi-des-redirections-relatives-en-303-).
 
 **Spécificités Kubernetes** :
 - Utilise les noms de services Kubernetes (`keycloak`, `postgresql-rhdemo`)

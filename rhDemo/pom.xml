@@ -269,7 +269,7 @@
                     </goals>
                     <configuration>
                         <!-- renovate: datasource=node-version depName=node -->
-                        <nodeVersion>v24.22.3</nodeVersion>
+                        <nodeVersion>v26.13.1</nodeVersion>
                         <!-- renovate: datasource=npm depName=npm -->
                         <npmVersion>12.2.3</npmVersion>
                     </configuration>

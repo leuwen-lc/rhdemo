@@ -4,6 +4,21 @@ Ce document trace les vulnérabilités critiques détectées et les actions de r
 
 ---
 
+## DOMPurify (build #1157)
+
+- **Date** : 2026-12-05 — **Outil** : OWASP Dependency-Check — **Source** : `fixcve-auto` (procédure déterministe)
+- **Remédiation automatique — risque accepté (permanent)** :
+  - `DOMPurify` 3.4.17 (CVE-2026-144292, CVSS 10.0) — critère A : décision humaine (skill /fixcve), justification détaillée ci-dessous
+- **Justification (décision humaine)** :
+  - La faille (GHSA-hrxw-jjj6-2g2j, corrigée en DOMPurify 3.5.0) ne concerne que `sanitize()` avec l'option `SAFE_FOR_TEMPLATES`, via des `<form>` imbriqués, et seulement si la sortie est réanalysée puis compilée par un moteur de templates.
+  - DOMPurify n'est présent que dans le webjar `org.webjars:swagger-ui` 5.35.1 (tiré par springdoc-openapi 3.2.1) ; le frontend Vue ne l'utilise pas.
+  - Swagger UI n'appelle `sanitize()` qu'avec `{ADD_ATTR:["target"], FORBID_TAGS:["style","form"], ALLOW_DATA_ATTR, FORBID_ATTR}` : `SAFE_FOR_TEMPLATES` reste à `false` et `<form>` est interdit. Le rendu est fait par React, sans moteur de templates qui recompile la sortie.
+  - Swagger UI est désactivé en ephemere et stagingkub (`springdoc.swagger-ui.enabled: false`) et réservé au rôle `admin` en dev (`SecurityConfig`).
+  - Aucun correctif disponible : springdoc 3.2.1 est la dernière version, et swagger-ui 5.36.0 (dernier webjar) embarque toujours DOMPurify 3.4.17 avec le même appel.
+  - À lever dès qu'un swagger-ui embarquant DOMPurify ≥ 3.5.0 est publié. Le même raisonnement s'applique à CVE-2026-140391 (GHSA-qm7q-q8h9-jg8q, même famille `SAFE_FOR_TEMPLATES`) si elle est signalée plus tard.
+
+---
+
 ## org.hibernate.orm:hibernate-core, org.postgresql:postgresql (build #1147)
 
 - **Date** : 2026-12-01 — **Outil** : OWASP Dependency-Check — **Source** : `fixcve-auto` (procédure déterministe)

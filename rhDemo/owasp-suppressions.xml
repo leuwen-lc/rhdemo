@@ -29,4 +29,10 @@
         <vulnerabilityName>GHSA-fc5q-39xc-vjpf</vulnerabilityName>
     </suppress>
 
+    <suppress>
+        <notes>CVE-2026-144292 : DOMPurify 3.4.17 (CVSS 10.0). Critère A (A:decision_humaine) : décision humaine (skill /fixcve), justification détaillée ci-dessous. Aucun correctif publié dans la branche installée. Remédiation automatique build #1157.</notes>
+        <packageUrl regex="true">^pkg:javascript/DOMPurify@.*$</packageUrl>
+        <cve>CVE-2026-144292</cve>
+    </suppress>
+
 </suppressions>

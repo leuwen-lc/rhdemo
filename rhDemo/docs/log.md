@@ -570,3 +570,7 @@ Exception assumée à l'immuabilité : dans ce journal et dans les docs `histori
 
 - springdoc-openapi (et le DOMPurify de swagger-ui) sort des dépendances par défaut de `pom.xml` pour le profil Maven `dev` : absent du jar, des images et de l'analyse Dependency-Check de la CI ([DECISIONS.md](DECISIONS.md), [infra/dev/README.md](../infra/dev/README.md)). Fait suite au blocage fixcve-auto du build #1157 (CVE-2026-144292, CVSS 10, acceptée par décision humaine). Les exclusions DOMPurify de `owasp-suppressions.xml` (CVE-2026-116803, CVE-2026-116804, CVE-2026-144292) et les blocs `springdoc.*.enabled: false` de `application-ephemere.yml` et `application-stagingkub.yml` sont retirés, devenus sans objet.
 - `jenkins-infra-upgrader` : `alertmanagerconfigs/status` ajouté au miroir des règles du ClusterRole de Prometheus Operator, requis par kube-prometheus-stack ≥ 93 (garde-fou de non-escalade RBAC).
+
+## [2026-12-05] ingest | Renovate : limites de création de PR relevées
+
+- `renovate.json` : `prHourlyLimit: 8` et `prConcurrentLimit: 15` (au lieu de 2 et 10 hérités de `config:recommended`). Avec un passage par jour, la limite horaire plafonnait la création à 2 PR par jour et laissait des lignes « rate-limited » dans le tableau de bord ([RENOVATE_AUTOMERGE_CI.md](RENOVATE_AUTOMERGE_CI.md)).

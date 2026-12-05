@@ -69,6 +69,7 @@ Création : `openbao-setup.py jenkins` pour les références OpenBao, interface 
 | `kindest/node` → approbation, pas d'automerge | Changer la version de Kubernetes impose une reconstruction du cluster |
 | `rhdemo-api`, manager `jenkins` → `enabled: false` | Image applicative et plugins Jenkins exclus |
 | `osvVulnerabilityAlerts`, `rebaseWhen: "behind-base-branch"` | Alertes de vulnérabilité OSV ; rebase par Renovate quand la PR est en retard |
+| `prHourlyLimit: 8`, `prConcurrentLimit: 15` | 8 PR créées au plus par passage (un seul passage par jour), 15 PR ouvertes au plus. Les valeurs par défaut de `config:recommended` (2 et 10) laissaient des mises à jour « rate-limited » dans le tableau de bord. Plafond gardé à cause de la durée du build (voir [Limites connues](#limites-connues)) |
 
 Les `customManagers` suivent ce que les managers natifs ne voient pas : images épinglées dans `Jenkinsfile-CI`, `values.yaml` et `kind-config.yaml` ; charts des composants système (`scripts/components/install-or-upgrade-*.sh`) ; Node et npm de `frontend-maven-plugin` ; Maven, Helm et Cosign de `Dockerfile.agent` ; image de Renovate. Format des annotations : [IMAGE_VERSIONS_MANAGEMENT.md](IMAGE_VERSIONS_MANAGEMENT.md).
 

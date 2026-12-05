@@ -14,6 +14,12 @@ LABEL stage=builder
 
 WORKDIR /build
 
+# libatomic1 : bibliothèque partagée exigée par le binaire Node.js officiel à partir de Node 26
+# (absente de l'image maven noble). Stage de build uniquement, absente de l'image finale.
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends libatomic1 && \
+    rm -rf /var/lib/apt/lists/*
+
 # Copier les fichiers de configuration Maven
 COPY pom.xml .
 COPY .mvn .mvn

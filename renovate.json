@@ -14,6 +14,8 @@
     "ci-bot@leuwen-lc.fr"
   ],
   "osvVulnerabilityAlerts": true,
+  "prHourlyLimit": 8,
+  "prConcurrentLimit": 15,
   "packageRules": [
     {
       "matchUpdateTypes": [

@@ -67,7 +67,7 @@ public class SecurityConfig {
 	        .requestMatchers("/actuator/prometheus").permitAll()
 	        // Autres endpoints actuator réservés aux admins
 	        .requestMatchers("/actuator/**").hasRole("admin")
-	        // Documentation OpenAPI/Swagger restreinte aux admins (désactivée en stagingkub via springdoc config)
+	        // Documentation OpenAPI/Swagger restreinte aux admins (springdoc présent seulement avec le profil Maven dev)
 	        .requestMatchers("/api-docs/**").hasRole("admin")
 	        .requestMatchers("/front").hasAnyRole("consult", "MAJ")
 	        // Pour les requêtes REST les filtres de roles sont directement au niveau des méthodes du controleur

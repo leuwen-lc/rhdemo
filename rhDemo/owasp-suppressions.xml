@@ -16,23 +16,10 @@
 
 
     <suppress>
-        <notes>[PENDING_UPSTREAM_FIX] CVE-2026-116803 / CVE-2026-116804 (RetireJS, GHSA-mrv2-3pqr-j5jr) : DOMPurify 3.4.13 embarqué dans swagger-ui (springdoc-openapi). Correctif en DOMPurify 3.4.17 ; le dernier webjar swagger-ui publié (5.34.0) embarque 3.4.16, springdoc-openapi 3.2.0 n'y change rien. Failles dans les options IN_PLACE et SAFE_FOR_TEMPLATES ; Swagger UI est protégé par Spring Security et DOMPurify n'est jamais utilisé par frontend/src. A lever dès qu'un swagger-ui avec DOMPurify &gt;= 3.4.17 est publié.</notes>
-        <packageUrl regex="true">^pkg:javascript/DOMPurify@.*$</packageUrl>
-        <cve>CVE-2026-116803</cve>
-        <cve>CVE-2026-116804</cve>
-    </suppress>
-
-    <suppress>
         <notes>[PENDING_UPSTREAM_FIX] CVE-2026-112366 : picomatch 4.0.7 (CVSS 8.7). Critère B : aucun correctif publié dans la branche installée (avis OSV + registre), CVSS &lt; 9.0 ; acceptation temporaire revérifiée à chaque cycle. Remédiation automatique build #1023.</notes>
         <packageUrl regex="true">^pkg:npm/picomatch@.*$</packageUrl>
         <cve>CVE-2026-112366</cve>
         <vulnerabilityName>GHSA-fc5q-39xc-vjpf</vulnerabilityName>
-    </suppress>
-
-    <suppress>
-        <notes>CVE-2026-144292 : DOMPurify 3.4.17 (CVSS 10.0). Critère A (A:decision_humaine) : décision humaine (skill /fixcve), justification détaillée ci-dessous. Aucun correctif publié dans la branche installée. Remédiation automatique build #1157.</notes>
-        <packageUrl regex="true">^pkg:javascript/DOMPurify@.*$</packageUrl>
-        <cve>CVE-2026-144292</cve>
     </suppress>
 
 </suppressions>

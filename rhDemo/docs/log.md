@@ -565,3 +565,8 @@ Exception assumée à l'immuabilité : dans ce journal et dans les docs `histori
 ## [2026-12-01] ingest | fixcve-auto : erreurs réseau transitoires de git
 
 - Passage #300 de `RHDemo-FixCVE` en échec sur un 504 de Codeberg au `git fetch`. `fetch`/`push` rejoués sur erreur réseau transitoire ; un push refusé pour une autre raison qu'origin ayant avancé n'est plus annoncé comme tel ni suivi d'un rejeu ([FIXCVE_AUTO.md](FIXCVE_AUTO.md), [FIXCVE_AUTO_INCIDENTS.md](FIXCVE_AUTO_INCIDENTS.md)).
+
+## [2026-12-05] ingest | springdoc dans le profil Maven dev, RBAC kube-prometheus-stack 94
+
+- springdoc-openapi (et le DOMPurify de swagger-ui) sort des dépendances par défaut de `pom.xml` pour le profil Maven `dev` : absent du jar, des images et de l'analyse Dependency-Check de la CI ([DECISIONS.md](DECISIONS.md), [infra/dev/README.md](../infra/dev/README.md)). Fait suite au blocage fixcve-auto du build #1157 (CVE-2026-144292, CVSS 10, acceptée par décision humaine). Les exclusions DOMPurify de `owasp-suppressions.xml` (CVE-2026-116803, CVE-2026-116804, CVE-2026-144292) et les blocs `springdoc.*.enabled: false` de `application-ephemere.yml` et `application-stagingkub.yml` sont retirés, devenus sans objet.
+- `jenkins-infra-upgrader` : `alertmanagerconfigs/status` ajouté au miroir des règles du ClusterRole de Prometheus Operator, requis par kube-prometheus-stack ≥ 93 (garde-fou de non-escalade RBAC).

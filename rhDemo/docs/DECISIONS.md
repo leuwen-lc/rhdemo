@@ -1,6 +1,6 @@
 ---
 statut: actif
-verifie_le: 2026-11-22
+verifie_le: 2026-12-05
 sources:
   - rhDemo/src/main/java/fr/leuwen/rhdemoAPI/springconfig/SecurityConfig.java
   - rhDemo/pom.xml
@@ -93,3 +93,7 @@ Le scan Trivy de `Jenkinsfile-CI` couvre l'application et ce qui est livré avec
 ## Pourquoi un délai avant d'installer une image, et pourquoi deux délais ?
 
 Une version ou une image compromise est en général repérée dans les jours qui suivent sa publication : attendre avant de l'installer laisse ce temps. Les nouvelles versions attendent 7 jours (`minimumReleaseAge` de Renovate), ce qui suppose une date de publication : les images sont donc prises sur Docker Hub, interrogé avec un compte en lecture seule, plutôt que sur Quay ou ghcr, qui n'en fournissent pas. Renovate ne retarde jamais une republication de tag (nouveau digest) : `Jenkinsfile-Renovate` impose 48 h depuis la publication, et non 7 jours, car certaines images sont republiées plusieurs fois par semaine et ne seraient jamais installées. Un premier essai comptait le délai depuis la première observation de la PR, avec un état stocké dans des commentaires : plus complexe, et il relançait le délai à chaque nouveau digest. Détail : [RENOVATE_AUTOMERGE_CI.md](RENOVATE_AUTOMERGE_CI.md#délai-des-images-docker).
+
+## Pourquoi Swagger UI est-il réservé au profil Maven `dev` ?
+
+Swagger UI ne sert qu'au développement : il était déjà désactivé par configuration en ephemere et stagingkub, mais springdoc restait dans le jar et dans les images, avec le DOMPurify embarqué par swagger-ui. Ses CVE bloquaient la CI (CVE-2026-144292, CVSS 10, build #1157) sans que `fixcve-auto` puisse les accepter seul : une désactivation par propriété Spring est un jugement contextuel, pas une preuve d'inexposition. springdoc n'est donc ajouté que par le profil Maven `dev` (`./mvnw -Pdev spring-boot:run`) : il n'est plus livré, ce qui réduit la surface d'attaque et retire ses dépendances de l'analyse Dependency-Check de la CI. Détail : [infra/dev/README.md](../infra/dev/README.md).

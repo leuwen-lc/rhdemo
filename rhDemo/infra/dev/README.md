@@ -125,7 +125,12 @@ cd monCheminGit/rhDemo
 
 # Démarrer l'application
 ./mvnw spring-boot:run
+
+# Variante avec Swagger UI (profil Maven dev, springdoc)
+./mvnw -Pdev spring-boot:run
 ```
+
+Swagger UI (`/api-docs/swagger-ui/index.html`, rôle `admin`) n'est disponible qu'avec le profil Maven `dev`. springdoc n'est pas embarqué dans le jar ni dans les images ephemere et stagingkub.
 
 Par défaut l'application se connectera automatiquement à:
 - PostgreSQL sur `localhost:5432`

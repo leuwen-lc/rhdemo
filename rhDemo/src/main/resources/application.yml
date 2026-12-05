@@ -91,6 +91,12 @@ server:
   # Support des headers X-Forwarded-* si derrière un reverse proxy
   # En local direct, cette option est ignorée
   forward-headers-strategy: framework
+  # Redirections relatives (défaut Spring Boot 4.2, explicité ici) : le ForwardedHeaderFilter
+  # répond "303 See Other" avec un Location relatif, résolu par le navigateur. L'URL publique
+  # ne dépend plus des en-têtes X-Forwarded-* (défense en profondeur contre leur injection).
+  tomcat:
+    servlet:
+      use-relative-redirects: true
 
 # Niveau de log
 logging:

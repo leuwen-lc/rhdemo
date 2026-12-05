@@ -78,6 +78,8 @@ management:
         include: '*'  # ← Tous les endpoints actuator
 ```
 
+Les redirections internes sont relatives (`server.tomcat.servlet.use-relative-redirects`, hérité de `application.yml`) : seules les URL absolues (`redirect_uri` OAuth2, `post_logout_redirect_uri`) dépendent des en-têtes `X-Forwarded-*` fixés par NGF. Voir [DECISIONS.md](DECISIONS.md#pourquoi-des-redirections-relatives-en-303-).
+
 **Spécificités Kubernetes** :
 - Utilise les noms de services Kubernetes (`keycloak`, `postgresql-rhdemo`)
 - URLs internes HTTP pour backend

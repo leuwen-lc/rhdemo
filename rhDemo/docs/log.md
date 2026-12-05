@@ -574,3 +574,10 @@ Exception assumée à l'immuabilité : dans ce journal et dans les docs `histori
 ## [2026-12-05] ingest | Renovate : limites de création de PR relevées
 
 - `renovate.json` : `prHourlyLimit: 8` et `prConcurrentLimit: 15` (au lieu de 2 et 10 hérités de `config:recommended`). Avec un passage par jour, la limite horaire plafonnait la création à 2 PR par jour et laissait des lignes « rate-limited » dans le tableau de bord ([RENOVATE_AUTOMERGE_CI.md](RENOVATE_AUTOMERGE_CI.md)).
+
+## [2026-12-05] ingest | Redirections relatives en 303 après Spring Boot 4.2
+
+- Spring Boot 4.2 active par défaut `server.tomcat.servlet.use-relative-redirects` : derrière le proxy, la redirection vers la connexion passe de 302 absolu à 303 relatif, ce qui faisait échouer le healthcheck Nginx HTTPS de `Jenkinsfile-CI`.
+- Choix conservé et explicité dans `application.yml` ; healthchecks étendus au code 303 ; raison consignée dans [DECISIONS.md](DECISIONS.md#pourquoi-des-redirections-relatives-en-303-).
+- Commentaires `server.forward-headers-strategy` (`application-ephemere.yml`, `application-stagingkub.yml`) et [PARAMETRAGE-APPLICATIF-AVEC-KUB.md](PARAMETRAGE-APPLICATIF-AVEC-KUB.md) précisés : seules les URL absolues dépendent encore des en-têtes `X-Forwarded-*`.
+

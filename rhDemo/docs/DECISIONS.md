@@ -4,6 +4,7 @@ verifie_le: 2026-12-05
 sources:
   - rhDemo/src/main/java/fr/leuwen/rhdemoAPI/springconfig/SecurityConfig.java
   - rhDemo/pom.xml
+  - rhDemo/src/main/resources/application.yml
   - rhDemo/infra/stagingkub/kind-config.yaml
   - rhDemo/infra/stagingkub/rbac/
   - rhDemo/infra/stagingkub/networkpolicies/
@@ -97,3 +98,7 @@ Une version ou une image compromise est en général repérée dans les jours qu
 ## Pourquoi Swagger UI est-il réservé au profil Maven `dev` ?
 
 Swagger UI ne sert qu'au développement : il était déjà désactivé par configuration en ephemere et stagingkub, mais springdoc restait dans le jar et dans les images, avec le DOMPurify embarqué par swagger-ui. Ses CVE bloquaient la CI (CVE-2026-144292, CVSS 10, build #1157) sans que `fixcve-auto` puisse les accepter seul : une désactivation par propriété Spring est un jugement contextuel, pas une preuve d'inexposition. springdoc n'est donc ajouté que par le profil Maven `dev` (`./mvnw -Pdev spring-boot:run`) : il n'est plus livré, ce qui réduit la surface d'attaque et retire ses dépendances de l'analyse Dependency-Check de la CI. Détail : [infra/dev/README.md](../infra/dev/README.md).
+
+## Pourquoi des redirections relatives en 303 ?
+
+Derrière nginx ou le Gateway, une redirection absolue oblige l'application à reconstruire son URL publique à partir des en-têtes `X-Forwarded-*` : un en-tête manquant produit un `Location` en `http://`, avec un mauvais port ou vers un nom interne ; un `X-Forwarded-Host` injecté redirige vers un domaine tiers (redirection ouverte, empoisonnement de cache). Avec `server.tomcat.servlet.use-relative-redirects: true` (défaut de Spring Boot 4.2, explicité dans `application.yml`), le `ForwardedHeaderFilter` renvoie un `Location` relatif que le navigateur résout à partir de l'URL qu'il a appelée. Spring répond alors `303 See Other` au lieu de `302`, sans effet pour un GET ; les healthchecks de `Jenkinsfile-CI` acceptent 303. C'est une défense en profondeur, pas un remplacement : les URL absolues construites côté serveur (`redirect_uri` OAuth2, `post_logout_redirect_uri` de `KeycloakLogoutSuccessHandler`) dépendent toujours de ces en-têtes, dont la fiabilité repose sur le proxy, qui les écrase et supprime l'en-tête `Forwarded` du client (constat F-06 de l'[audit d'avril 2026](etudes/SECURITE_RHDEMO_AUDIT_20260424_REMEDIE.md)). Les redirections vers une URL déjà absolue (Keycloak) restent absolues.

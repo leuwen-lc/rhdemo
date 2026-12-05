@@ -1012,7 +1012,7 @@ YMLEOF
                         name: 'RHDemo App',
                         url: "http://${env.CONTAINER_APP}:9000/front/",
                         timeout: 90,
-                        acceptedCodes: [200, 301, 302],
+                        acceptedCodes: [200, 301, 302, 303],
                         container: env.CONTAINER_APP
                     ])
                 }
@@ -1055,7 +1055,7 @@ YMLEOF
                         name: 'Nginx HTTPS',
                         url: "https://${env.TEST_DOMAIN}/front/",
                         timeout: 30,
-                        acceptedCodes: [200, 302],
+                        acceptedCodes: [200, 302, 303],
                         insecure: true
                     ])
 

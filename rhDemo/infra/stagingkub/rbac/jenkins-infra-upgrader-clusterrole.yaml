@@ -192,9 +192,12 @@ rules:
   - apiGroups: ["events.k8s.io"]
     resources: ["events"]
     verbs: ["patch", "create"]
+  # alertmanagerconfigs/status : ajouté par kube-prometheus-stack 93.0.0
+  # (Prometheus Operator v0.95.1), vérifié par helm template 94.5.0.
   - apiGroups: ["monitoring.coreos.com"]
     resources:
       - alertmanagerconfigs
+      - alertmanagerconfigs/status
       - alertmanagers
       - alertmanagers/finalizers
       - alertmanagers/status

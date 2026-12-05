@@ -33,7 +33,7 @@ Ce dépôt contient un projet école servant de preuve de concept sur un ensembl
   - Interface Keycloak OIDC custom pour récupérer les roles des utilisateurs dans l'idtoken,
   - activation de l'anti-CSRF via cookie dédié sur le module principal lié à l'utilisation du pattern BFF.
   - Filtrage des API au niveau méthode, au niveau url pour les fonctions annexes
-- Secrets applicatifs : choix d'utiliser le chiffrement des valeurs des clés contenant des secrets avec SOPS et de les commiter dans Git. L'utilisation d'un outil centralisé de type Hashicorp Vault demandera une expertise plus spécialisée mais reste possible sans modifier l'applicatif.
+- Secrets applicatifs et d'environnements : choix de stocker dans un outil centralisé OpenBAO.
 - Entêtes CSP réglées au plus strict possible sur l'applicatif : interdiction notamment du javascript inline, puissant moteur d'injections XSS.
 - CI
   - Dépendances : Scan par OWASP Dependency‑Check, échec de la chaine si CVSS >=7.
@@ -47,7 +47,7 @@ Ce dépôt contient un projet école servant de preuve de concept sur un ensembl
   - Publication du container applicatif dans un registry local en TLS
   - Signature du container avec Cosign
 - CD
-  - Utilisation des secrets Kubernetes (chargement des secrets après décodage SOPS)
+  - Utilisation des secrets Kubernetes (chargement dans OpenBAO)
   - Déploiement basé sur la lecture du digest du container construit lors du dernier build CI réussi (pas de tag dangereux "Latest")
   - Vérification de signature Cosign
 - TLS : activer TLS sur les endpoints publics sur l'environnement ephemere et stagingkub (vérifier le fonctionnement en mode proxifié/sécurisé).

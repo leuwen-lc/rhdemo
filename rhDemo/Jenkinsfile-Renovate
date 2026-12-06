@@ -52,7 +52,7 @@ pipeline {
         FORGEJO_API     = 'https://codeberg.org/api/v1'
         REPO            = 'leuwen-lc/rhdemo'
         BASE_BRANCH     = 'evolutions-post-1.1.11'
-        RENOVATE_IMAGE  = 'renovate/renovate:45.3.2'
+        RENOVATE_IMAGE  = 'renovate/renovate:45.4.0'
         // Âge minimal d'un digest d'image avant merge, compté depuis sa publication sur
         // Docker Hub (docs/RENOVATE_AUTOMERGE_CI.md, section « Délai des images Docker »).
         // Les nouvelles versions attendent en plus le minimumReleaseAge de renovate.json,

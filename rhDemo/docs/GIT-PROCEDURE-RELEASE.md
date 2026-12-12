@@ -122,3 +122,5 @@ Le script affiche la commande à la fin, exemple :
 git checkout -b evolutions-post-1.1.8
 git push origin evolutions-post-1.1.8
 ```
+
+La copie de travail du poste Jenkins doit rester sur cette nouvelle branche : `start-jenkins.sh` y lit `plugins.txt` et le dossier `casc/`. Elle part de `master`, qui a le même `plugins.txt` que l'ancienne branche d'évolution : aucun plugin n'est réinstallé. Si le script doit réinstaller les plugins alors que la copie de travail est sur une autre branche que celle des jobs, il demande confirmation ([infra/jenkins-docker/README.md](../infra/jenkins-docker/README.md#mettre-à-jour-les-plugins)). `release.sh` n'a rien de propre aux plugins à modifier : la branche de `Jenkinsfile-Renovate` (`BASE_BRANCH`, repris dans le mail de redémarrage) et de `renovate.json` est déjà mise à jour à l'étape 4.

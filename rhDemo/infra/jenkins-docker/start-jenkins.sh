@@ -5,8 +5,9 @@
 #
 # Options:
 #   --rebuild        Force la reconstruction de l'image même si à jour
-#   --clean-plugins  Supprime les plugins du volume avant rebuild
-#                    (utile après modification de plugins.txt)
+#   --clean-plugins  Réinstalle tous les plugins depuis l'image (rebuild,
+#                    puis répertoire plugins du volume vidé, Jenkins arrêté).
+#                    Automatique quand plugins.txt a changé depuis le dernier build.
 #
 # Exemples:
 #   ./start-jenkins.sh                      # Démarrage normal
@@ -182,6 +183,17 @@ if [ -f Dockerfile.jenkins ]; then
         # Vérifier si le Dockerfile OU plugins.txt a changé depuis le dernier build
         IMAGE_HASH=$(docker image inspect rhdemo-jenkins:latest --format '{{.Config.Labels.config_hash}}' 2>/dev/null || echo "")
 
+        # plugins.txt modifié (PR Renovate mergée) : réinstallation complète plutôt que la
+        # mise à jour sélective de l'image officielle, qui s'appuie sur des marqueurs de
+        # version et compare mal certaines versions (5.6-193 jugé plus récent que 5.6.5-212,
+        # observé le 2026-12-12). plugins.txt reste ainsi l'unique source des versions
+        # chargées. Cf. README.md, « Mettre à jour les plugins ».
+        IMAGE_PLUGINS_HASH=$(cut -d- -f2 <<< "$IMAGE_HASH")
+        if [ "$PLUGINS_HASH" != "$IMAGE_PLUGINS_HASH" ] && [ "$CLEAN_PLUGINS" = false ]; then
+            echo "🔌 plugins.txt modifié depuis le dernier build : réinstallation complète des plugins"
+            CLEAN_PLUGINS=true
+        fi
+
         if [ "$FORCE_REBUILD" = true ]; then
             echo "🔄 Rebuild forcé demandé (--rebuild)..."
             NEED_REBUILD=true
@@ -196,14 +208,25 @@ if [ -f Dockerfile.jenkins ]; then
             NEED_REBUILD=false
         fi
 
+        # Réinstallation depuis le plugins.txt de la copie de travail : elle doit être sur la
+        # branche des jobs (jenkins-casc.yaml), sinon les plugins d'une autre branche, peut-être
+        # plus anciens, seraient installés (cf. docs/GIT-PROCEDURE-RELEASE.md, étape 5).
+        if [ "$NEED_REBUILD" = true ] && [ "$CLEAN_PLUGINS" = true ]; then
+            CASC_BRANCH=$(sed -nE "s|.*branches\('\*/([^']+)'\).*|\1|p" casc/jenkins-casc.yaml | head -1)
+            CURRENT_BRANCH=$(git rev-parse --abbrev-ref HEAD 2>/dev/null || echo "inconnue")
+            if [ -n "$CASC_BRANCH" ] && [ "$CURRENT_BRANCH" != "$CASC_BRANCH" ]; then
+                echo "⚠️  Copie de travail sur la branche '${CURRENT_BRANCH}', jobs Jenkins sur '${CASC_BRANCH}' :"
+                echo "   les plugins seraient réinstallés depuis le plugins.txt de '${CURRENT_BRANCH}'."
+                read -r -p "   Continuer quand même ? [o/N] " reply
+                [[ "$reply" =~ ^[Oo]$ ]] || { echo "Annulé (git checkout ${CASC_BRANCH} && git pull, puis relancer)."; exit 1; }
+            fi
+        fi
+
         if [ "$NEED_REBUILD" = true ]; then
-            # Nettoyer les plugins si demandé
+            # Le répertoire plugins du volume est vidé plus bas, Jenkins arrêté, une fois
+            # l'image construite avec succès.
             if [ "$CLEAN_PLUGINS" = true ]; then
-                echo "🧹 Nettoyage du répertoire plugins Jenkins (--clean-plugins)..."
-                docker run --rm -v rhdemo-jenkins-home:/var/jenkins_home alpine sh -c "rm -rf /var/jenkins_home/plugins/* 2>/dev/null || true"
-                echo "✅ Répertoire plugins nettoyé"
-                # --no-cache obligatoire : sans lui, Docker réutilise la couche RUN jenkins-plugin-cli
-                # cachée et ne re-télécharge pas les versions à jour des plugins (:latest)
+                # --no-cache : la couche RUN jenkins-plugin-cli est retéléchargée en entier
                 docker build --no-cache -f Dockerfile.jenkins --label config_hash=$COMBINED_HASH -t rhdemo-jenkins:latest .
             else
                 docker build -f Dockerfile.jenkins --label config_hash=$COMBINED_HASH -t rhdemo-jenkins:latest .
@@ -263,6 +286,18 @@ fi
 # ────────────────────────────────────────────────────────────────
 # DÉMARRAGE DES CONTENEURS
 # ────────────────────────────────────────────────────────────────
+
+# Réinstallation des plugins : vidage du répertoire plugins du volume, Jenkins arrêté
+# (jamais pendant qu'il tourne), après un build réussi (set -e). Au démarrage, l'image
+# recopie tous ses plugins, donc exactement les versions de plugins.txt. Conteneur
+# jetable lancé depuis l'image controller elle-même : utilisateur jenkins, image locale.
+if [ "$CLEAN_PLUGINS" = true ] && docker volume inspect rhdemo-jenkins-home &> /dev/null; then
+    echo "🧹 Arrêt de Jenkins et nettoyage du répertoire plugins..."
+    docker compose stop jenkins 2>/dev/null || true
+    docker run --rm --entrypoint sh -v rhdemo-jenkins-home:/var/jenkins_home rhdemo-jenkins:latest \
+        -c 'rm -rf /var/jenkins_home/plugins/*'
+    echo "✅ Répertoire plugins nettoyé"
+fi
 
 echo ""
 echo "🚀 Démarrage des conteneurs Docker..."

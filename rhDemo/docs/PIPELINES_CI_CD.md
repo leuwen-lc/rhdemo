@@ -311,9 +311,9 @@ celles qui passent la CI — patch/minor uniquement.
 
 1. Scan Renovate (image officielle `renovate/renovate` en conteneur frère via docker-socket-proxy, commits signés GPG, compte bot Codeberg dédié).
 2. Liste des PR Renovate ouvertes via l'API Forgejo ; rebase de celles en retard sur leur base.
-3. Pour chaque PR patch/minor : build + tests + OWASP Dependency-Check (Maven **et** npm frontend).
+3. Pour chaque PR, validation selon les fichiers modifiés : build + tests + OWASP Dependency-Check (Maven **et** npm frontend), Trivy sur une image épinglée, dry-run Kubernetes d'un composant stagingkub, ou résolution des plugins Jenkins (mail « redémarrage de Jenkins requis » après merge). Détail : [RENOVATE_AUTOMERGE_CI.md](RENOVATE_AUTOMERGE_CI.md#aiguillage-de-la-validation).
 4. **Merge automatique en squash** via l'API Forgejo si la CI est verte ; commentaire d'échec sinon (PR laissée ouverte). Fermeture automatique des PR supersédées.
-5. Les PR **major** restent bloquées derrière `dependencyDashboardApproval` (approbation manuelle via le Dependency Dashboard).
+5. Les PR **major** restent bloquées derrière `dependencyDashboardApproval` (approbation manuelle via le Dependency Dashboard), sauf les plugins Jenkins.
 
 > Pourquoi un merge piloté côté Jenkins plutôt que l'automerge natif de
 > Renovate ? Jenkins n'est pas exposé sur Internet : Forgejo ne peut pas

@@ -16,9 +16,11 @@
  *      échouer la CI pour une raison sans rapport avec la PR)
  *   4. Validation selon les fichiers modifiés : Maven + tests + OWASP
  *      Dependency-Check, ou Trivy sur l'image épinglée, ou dry-run Kubernetes
- *      + Trivy sur les images du chart (composant d'infra stagingkub)
+ *      + Trivy sur les images du chart (composant d'infra stagingkub), ou
+ *      résolution de plugins.txt dans l'image Jenkins (controller Jenkins)
  *   5. CI verte  -> merge automatique via l'API Forgejo + commentaire
  *      CI rouge  -> commentaire d'échec, PR conservée ouverte
+ *   6. PR du controller Jenkins mergée -> mail : redémarrage manuel requis
  *
  * Les PRs major restent bloquées côté Renovate (dependencyDashboardApproval).
  * Selenium/ZAP et SonarQube ne sont pas exécutés ici (déjà couverts par
@@ -134,6 +136,29 @@ pipeline {
                             {hostType: "docker", matchHost: "docker.io", username: $u, password: $p}
                         ]')
                         export RENOVATE_HOST_RULES
+                        # Source de données custom.jenkins-lts des plugins Jenkins (renovate.json) :
+                        # catalogue de l'update center propre au cœur de Dockerfile.jenkins, seul
+                        # fichier qui porte cette version. Il ne propose que des versions compatibles
+                        # avec ce cœur. Catalogue vérifié avant Renovate : une adresse devenue invalide
+                        # arrêterait sinon les mises à jour de plugins sans alerte (build en échec, mail).
+                        # Détail : docs/RENOVATE_AUTOMERGE_CI.md, « Plugins et image du controller Jenkins ».
+                        JENKINS_IMAGE=$(awk 'toupper($1) == "FROM" { print $2; exit }' rhDemo/infra/jenkins-docker/Dockerfile.jenkins)
+                        JENKINS_CORE=${JENKINS_IMAGE#jenkins/jenkins:}
+                        JENKINS_CORE=${JENKINS_CORE%%-*}
+                        if ! [[ "$JENKINS_CORE" =~ ^[0-9]+([.][0-9]+)+$ ]]; then
+                            echo "Version du cœur Jenkins introuvable dans Dockerfile.jenkins (image : ${JENKINS_IMAGE})"
+                            exit 1
+                        fi
+                        JENKINS_UC_URL="https://updates.jenkins.io/update-center.actual.json?version=${JENKINS_CORE}"
+                        if ! curl -sfL --max-time 60 "$JENKINS_UC_URL" | jq -e '(.plugins | length) > 1000' > /dev/null; then
+                            echo "Catalogue de l'update center Jenkins illisible : ${JENKINS_UC_URL}"
+                            exit 1
+                        fi
+                        echo "Plugins Jenkins : catalogue du cœur ${JENKINS_CORE}"
+                        RENOVATE_CUSTOM_DATASOURCES=$(jq -nc --arg url "$JENKINS_UC_URL" \
+                            --arg tpl '{"releases": [plugins."{{packageName}}".{"version": version, "releaseTimestamp": releaseTimestamp}]}' \
+                            '{"jenkins-lts": {defaultRegistryUrlTemplate: $url, transformTemplates: [$tpl]}}')
+                        export RENOVATE_CUSTOM_DATASOURCES
                         # Seule commande que les postUpgradeTasks de renovate.json peuvent lancer :
                         # vendoring des CRDs Gateway API à chaque montée de NGF. Option globale,
                         # fixée ici et non dans renovate.json. Expression ancrée, version limitée à
@@ -143,7 +168,7 @@ pipeline {
                         export RENOVATE_ALLOWED_COMMANDS='["^bash rhDemo/infra/stagingkub/scripts/vendor-gateway-api-crds[.]sh [0-9]+[.][0-9]+[.][0-9]+$"]'
                         docker run --rm -i \
                           -e RENOVATE_GPG_KEY -e GITHUB_COM_TOKEN -e RENOVATE_TOKEN -e RENOVATE_HOST_RULES \
-                          -e RENOVATE_ALLOWED_COMMANDS \
+                          -e RENOVATE_ALLOWED_COMMANDS -e RENOVATE_CUSTOM_DATASOURCES \
                           -e RENOVATE_PLATFORM=forgejo \
                           -e RENOVATE_ENDPOINT=https://codeberg.org \
                           -e RENOVATE_REPOSITORIES="${REPO}" \
@@ -512,6 +537,11 @@ RENOVATE_SCAN_EOF
                         def pinnedImageFiles = ['rhDemo/Jenkinsfile-CI', 'rhDemo/infra/stagingkub/helm/rhdemo/values.yaml']
                         def isPinnedImagePr = !isInfraComponentPr &&
                             changedFiles.split('\n').every { it in pinnedImageFiles }
+                        // Controller Jenkins : plugins (manager natif jenkins) et image de base
+                        // (manager dockerfile). Uniquement si la PR ne touche QUE ces fichiers.
+                        def jenkinsControllerFiles = ['rhDemo/infra/jenkins-docker/plugins.txt', 'rhDemo/infra/jenkins-docker/Dockerfile.jenkins']
+                        def isJenkinsControllerPr = !isInfraComponentPr &&
+                            changedFiles.split('\n').every { it in jenkinsControllerFiles }
 
                         // OWASP Dependency-Check n'a de sens que si la PR touche un manifeste de
                         // dépendances (Maven et/ou npm, ce dernier étant compilé par le même
@@ -525,13 +555,15 @@ RENOVATE_SCAN_EOF
                         // fixcve/fixcve-auto sur RHDemo-CI, pas de ce garde-fou de merge).
                         def dependencyManifestFiles = ['rhDemo/pom.xml', 'rhDemo/frontend/package.json', 'rhDemo/frontend/package-lock.json']
                         def touchesDependencyManifest = changedFiles.split('\n').any { it in dependencyManifestFiles }
-                        def isOutOfMavenScopePr = !isInfraComponentPr && !isPinnedImagePr && !touchesDependencyManifest
+                        def isOutOfMavenScopePr = !isInfraComponentPr && !isPinnedImagePr && !isJenkinsControllerPr && !touchesDependencyManifest
 
                         if (isInfraComponentPr) {
                             echo "→ PR #${prNumber} : chemin retenu = Kubernetes dry-run (composant d'infra stagingkub détecté dans les fichiers modifiés)"
                         } else if (isPinnedImagePr) {
                             def matchedFiles = pinnedImageFiles.findAll { f -> changedFiles.split('\n').contains(f) }
                             echo "→ PR #${prNumber} : chemin retenu = Trivy scan ciblé (image(s) Docker épinglée(s) détectée(s) dans : ${matchedFiles.join(', ')})"
+                        } else if (isJenkinsControllerPr) {
+                            echo "→ PR #${prNumber} : chemin retenu = résolution de plugins.txt dans l'image Jenkins (controller Jenkins)"
                         } else if (isOutOfMavenScopePr) {
                             echo "→ PR #${prNumber} : chemin retenu = validation directe, hors périmètre OWASP (aucun manifeste de dépendances Maven/npm modifié)"
                         } else {
@@ -579,6 +611,7 @@ RENOVATE_SCAN_EOF
 
                         def ciStatus
                         def gateRefused = false
+                        def pluginWait = false
                         if (isInfraComponentPr) {
                             def componentFile = changedFiles.split('\n').find {
                                 it ==~ /rhDemo\/infra\/stagingkub\/scripts\/components\/install-or-upgrade-.*\.sh/
@@ -686,6 +719,52 @@ RENOVATE_SCAN_EOF
                                 echo "Image(s) à scanner : ${changedImages.replaceAll('\n', ', ')}"
                                 ciStatus = scanImagesWithTrivy(changedImages.split('\n') as List)
                             }
+                        } else if (isJenkinsControllerPr) {
+                            // Détail : docs/RENOVATE_AUTOMERGE_CI.md, « Plugins et image du controller
+                            // Jenkins ». jenkins-plugin-cli résout plugins.txt dans l'image de base de
+                            // Dockerfile.jenkins (celle de la PR), sans rien télécharger : échec si une
+                            // dépendance épinglée est plus ancienne que ce qu'exige un plugin, ou si un
+                            // plugin exige un cœur Jenkins plus récent que l'image (testé le 2026-12-12).
+                            // Le premier cas seul (code 3) est une attente, pas un échec : la dépendance
+                            // n'a pas encore atteint le délai de 7 jours et rejoindra la PR plus tard. Le
+                            // second ne devrait pas arriver avec le catalogue du cœur (custom.jenkins-lts) :
+                            // échec, à examiner.
+                            // C'est le RUN jenkins-plugin-cli de Dockerfile.jenkins, sans construire
+                            // l'image. Aucun credential : plugins.txt n'est lu que comme une liste, et
+                            // l'image est restreinte à jenkins/jenkins épinglée par digest (déjà soumise
+                            // au contrôle des 48 h ci-dessus). Le redémarrage de Jenkins reste manuel.
+                            def resolutionStatus = sh(
+                                script: '''#!/bin/bash
+                                    set -uo pipefail
+                                    D=rhDemo/infra/jenkins-docker
+                                    IMG=$(awk 'toupper($1) == "FROM" { print $2; exit }' "$D/Dockerfile.jenkins")
+                                    if ! [[ "$IMG" =~ ^jenkins/jenkins:[A-Za-z0-9._-]+@sha256:[0-9a-f]{64}$ ]]; then
+                                        echo "ERREUR: image de base inattendue dans Dockerfile.jenkins : ${IMG}"
+                                        exit 1
+                                    fi
+                                    echo "Résolution de plugins.txt dans ${IMG}"
+                                    docker run --rm -i --entrypoint bash "$IMG" \
+                                        -c 'cat > /tmp/plugins.txt && jenkins-plugin-cli --plugin-file /tmp/plugins.txt --no-download --list' \
+                                        < "$D/plugins.txt" > jenkins-plugins-resolution.txt 2>&1
+                                    RC=$?
+                                    if [ "$RC" -eq 0 ]; then
+                                        echo "plugins.txt résolu sans conflit"
+                                        exit 0
+                                    fi
+                                    tail -40 jenkins-plugins-resolution.txt
+                                    R=jenkins-plugins-resolution.txt
+                                    if grep -q 'but there is an older version defined on the top level' "$R" &&
+                                       ! grep -qiE 'requires a greater version of Jenkins|exception|unable to|not found' "$R"; then
+                                        exit 3
+                                    fi
+                                    exit 1
+                                ''',
+                                returnStatus: true
+                            )
+                            pluginWait = (resolutionStatus == 3)
+                            ciStatus = pluginWait ? 1 : resolutionStatus
+                            sh "mv jenkins-plugins-resolution.txt jenkins-plugins-resolution-pr${prNumber}.txt || true"
+                            archiveArtifacts artifacts: "jenkins-plugins-resolution-pr${prNumber}.txt", allowEmptyArchive: true
                         } else if (isOutOfMavenScopePr) {
                             // Aucun manifeste de dépendances touché : rien à construire ni à scanner,
                             // la PR est validée directement (cf. commentaire de l'aiguillage ci-dessus).
@@ -837,6 +916,13 @@ RENOVATE_SCAN_EOF
                                     lib.postForgejoComment(FORGEJO_API, REPO, prNumber,
                                         "CI Jenkins validée — PR mergée automatiquement. Build : ${env.BUILD_URL}")
 
+                                    // Plugins ou image du controller : rien ne s'applique avant le
+                                    // redémarrage manuel de Jenkins, signalé par mail (post ci-dessous).
+                                    if (isJenkinsControllerPr) {
+                                        env.JENKINS_RESTART_PRS = env.JENKINS_RESTART_PRS ?
+                                            "${env.JENKINS_RESTART_PRS}, #${prNumber}" : "#${prNumber}"
+                                    }
+
                                     // Merge réussi d'une PR d'infra : déclenche l'application réelle sur
                                     // stagingkub (post-merge, jamais avant — cf. commentaire dry-run
                                     // ci-dessus). N'échoue pas la boucle Renovate si ce déclenchement rate :
@@ -856,6 +942,25 @@ RENOVATE_SCAN_EOF
                                         }
                                     }
                                 }
+                            } else if (pluginWait) {
+                                // Ni merge ni échec (pas de mail) : la PR repassera au prochain passage.
+                                // Commentaire posté une seule fois (marqueur), pas à chaque passage.
+                                echo "⏳ PR #${prNumber} : dépendance de plugin pas encore éligible (délai de 7 jours) — PR en attente"
+                                def alreadyCommented = withEnv(["PR_NUMBER=${prNumber}"]) {
+                                    sh(
+                                        script: '''#!/bin/bash
+                                            set +x
+                                            curl -sf --max-time 20 -H "Authorization: token ${FORGEJO_TOKEN}" \
+                                                 "${FORGEJO_API}/repos/${REPO}/issues/${PR_NUMBER}/comments?limit=50" |
+                                              jq -e 'any(.[]; .body | contains("[attente-plugins-jenkins]"))' > /dev/null
+                                        ''',
+                                        returnStatus: true
+                                    ) == 0
+                                }
+                                if (!alreadyCommented) {
+                                    lib.postForgejoComment(FORGEJO_API, REPO, prNumber,
+                                        "[attente-plugins-jenkins] Un plugin de la PR exige une version de dépendance plus récente que celle de plugins.txt, encore dans le délai de 7 jours. Renovate l'ajoutera à la PR une fois ce délai passé ; la PR est revérifiée à chaque passage, sans action requise. Build : ${env.BUILD_URL}")
+                                }
                             } else {
                                 echo "CI KO pour PR #${prNumber} — PR conservée ouverte"
                                 failures << prNumber
@@ -865,7 +970,7 @@ RENOVATE_SCAN_EOF
                             }
                         }
 
-                        if (!isInfraComponentPr && !isPinnedImagePr && !isOutOfMavenScopePr) {
+                        if (!isInfraComponentPr && !isPinnedImagePr && !isJenkinsControllerPr && !isOutOfMavenScopePr) {
                             junit allowEmptyResults: true, testResults: 'rhDemo/target/surefire-reports/*.xml'
                             junit allowEmptyResults: true, testResults: 'rhDemo/target/failsafe-reports/*.xml'
                         }
@@ -898,6 +1003,21 @@ RENOVATE_SCAN_EOF
             sh "git checkout ${env.BASE_BRANCH} || true"
             cleanWs()
         }
+        success {
+            script {
+                // Seul mail de succès : un merge de plugins ou d'image du controller Jenkins ne
+                // s'applique qu'au redémarrage manuel de Jenkins, que rien d'autre ne signale.
+                if (env.JENKINS_RESTART_PRS) {
+                    try {
+                        emailext to: env.NOTIFICATION_EMAIL,
+                                 subject: "🔌 RHDemo-Renovate #${env.BUILD_NUMBER} : redémarrage de Jenkins requis",
+                                 body: restartMailBody()
+                    } catch (Exception e) {
+                        echo "⚠️  Notification email non envoyée : ${e.message}"
+                    }
+                }
+            }
+        }
         failure {
             script {
                 // Seul cas notifié par mail (cf. commentaire NOTIFICATION_EMAIL) : couvre aussi
@@ -906,6 +1026,9 @@ RENOVATE_SCAN_EOF
                 // (env.FAILED_PRS, absent dans le premier cas).
                 echo "❌ Pipeline Renovate échoué !"
                 def prDetail = env.FAILED_PRS ? "\n\nPR(s) en échec : ${env.FAILED_PRS}" : ''
+                if (env.JENKINS_RESTART_PRS) {
+                    prDetail += "\n\n" + restartMailBody()
+                }
                 // Best-effort, comme dans Jenkinsfile-CI : une panne SMTP ne doit pas masquer
                 // l'échec réel du pipeline (déjà visible dans le résultat du build).
                 try {
@@ -918,4 +1041,13 @@ RENOVATE_SCAN_EOF
             }
         }
     }
+}
+
+// Corps du mail de redémarrage, commun aux blocs post success et failure.
+def restartMailBody() {
+    return "PR(s) du controller Jenkins mergée(s) sur ${env.BASE_BRANCH} : ${env.JENKINS_RESTART_PRS}.\n" +
+           "Rien ne s'applique avant le redémarrage. Sur le poste Jenkins, depuis rhDemo/infra/jenkins-docker :\n" +
+           "  git checkout ${env.BASE_BRANCH} && git pull, puis ./start-jenkins.sh\n" +
+           "(plugins.txt modifié : réinstallation complète des plugins, cf. infra/jenkins-docker/README.md).\n\n" +
+           "Build : ${env.BUILD_URL}"
 }

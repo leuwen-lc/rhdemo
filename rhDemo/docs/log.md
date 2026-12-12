@@ -587,3 +587,15 @@ Exception assumée à l'immuabilité : dans ce journal et dans les docs `histori
 - `server.request.header.forwarded.naming: x-forwarded` explicité : Spring ignore l'en-tête `Forwarded` (RFC 7239), en plus de sa suppression par nginx et NGF ([DECISIONS.md](DECISIONS.md#pourquoi-des-redirections-relatives-en-303-)). Vérifié par un test MockMvc temporaire : un `Forwarded: host=evil.example` seul n'influence plus le `redirect_uri` OAuth2.
 - Javadoc de `KeycloakLogoutSuccessHandler` et [PARAMETRAGE-APPLICATIF-AVEC-KUB.md](PARAMETRAGE-APPLICATIF-AVEC-KUB.md) alignés.
 
+## [2026-12-12] ingest | Plugins Jenkins mis à jour par Renovate (catalogue du cœur)
+
+- `plugins.txt` devient la source des versions des plugins Jenkins, qui ne se mettent plus à jour dans l'interface. Raison consignée dans [DECISIONS.md](DECISIONS.md#pourquoi-les-plugins-jenkins-sont-ils-mis-à-jour-par-renovate-et-non-par-linterface-).
+- `renovate.json` : manager `jenkins` réactivé, une seule PR, source de données `custom.jenkins-lts` (catalogue de l'update center propre au cœur de `Dockerfile.jenkins`), définie par `Jenkinsfile-Renovate`. Le filtre `constraintsFiltering` de Renovate écarte toutes les versions des plugins Jenkins (contrainte `>=X` incompatible avec la versioning Maven) : non utilisé.
+- `Jenkinsfile-Renovate` : vérification du catalogue avant le scan, chemin de validation 5 (résolution de `plugins.txt` par `jenkins-plugin-cli` dans l'image Jenkins, attente si seule une dépendance est trop récente), mail « redémarrage de Jenkins requis ». [RENOVATE_AUTOMERGE_CI.md](RENOVATE_AUTOMERGE_CI.md#5-plugins-et-image-du-controller-jenkins) complété.
+- `start-jenkins.sh` : réinstallation complète des plugins quand `plugins.txt` a changé, répertoire `plugins/` vidé Jenkins arrêté. L'image officielle a remplacé `apache-httpcomponents-client-5-api` 5.6.5-212 par sa 5.6-193, jugée plus récente. Procédure dans [infra/jenkins-docker/README.md](../infra/jenkins-docker/README.md#mettre-à-jour-les-plugins).
+
+## [2026-12-12] ingest | Plugins Jenkins : changement de branche et retrait de generate-pluginslist.sh
+
+- `start-jenkins.sh` demande confirmation avant de réinstaller les plugins si la copie de travail n'est pas sur la branche des jobs (`jenkins-casc.yaml`) ; le mail de redémarrage de `Jenkinsfile-Renovate` indique la branche. Note ajoutée à l'étape 5 de [GIT-PROCEDURE-RELEASE.md](GIT-PROCEDURE-RELEASE.md) ; `release.sh` inchangé, il met déjà à jour `BASE_BRANCH` et `baseBranchPatterns`.
+- `generate-pluginslist.sh` supprimé : il recopiait dans `plugins.txt` les versions installées par l'interface, sens inverse de la nouvelle source des versions. Mise à jour urgente : modifier `plugins.txt` à la main ([infra/jenkins-docker/README.md](../infra/jenkins-docker/README.md#mettre-à-jour-les-plugins)).
+

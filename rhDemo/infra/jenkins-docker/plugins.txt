@@ -2,9 +2,8 @@
 # PLUGINS JENKINS - Liste verrouillée pour RHDemo CI/CD
 # ═══════════════════════════════════════════════════════════════════
 #
-# Versions pinnées depuis l'instance Jenkins le 2026-12-12.
-# Pour mettre à jour : interface Jenkins, redémarrage, puis ./generate-pluginslist.sh
-# (lit les versions chargées dans le volume ; cf. README.md, « Mettre à jour les plugins »)
+# Mis à jour par Renovate (PR groupée « plugins Jenkins »), appliqué par ./start-jenkins.sh.
+# Plus de mise à jour par l'interface : cf. README.md, « Mettre à jour les plugins ».
 #
 # ════════════════════════════════════════════════════════════════════
 

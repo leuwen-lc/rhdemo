@@ -1,6 +1,6 @@
 ---
 statut: actif
-verifie_le: 2026-11-25
+verifie_le: 2026-12-12
 sources:
   - rhDemo/infra/jenkins-docker/docker-compose.yml
   - rhDemo/infra/jenkins-docker/Dockerfile.jenkins
@@ -414,33 +414,24 @@ Les dépendances transitives (~70 plugins) sont également pinnées dans `plugin
 
 ### Mettre à jour les plugins
 
-Les mises à jour se font en deux étapes explicites pour rester auditables :
+`plugins.txt` est la source des versions : les plugins ne se mettent plus à jour dans l'interface (Manage Jenkins → Plugins). Une montée suit ce circuit :
 
-**Étape 1 — Mettre à jour via l'UI Jenkins :**
-
-Manage Jenkins → Plugins → Updates → Update All, puis redémarrer Jenkins.
-
-**Étape 2 — Régénérer le lockfile depuis l'instance mise à jour :**
+1. **Renovate** propose une PR groupée « plugins Jenkins » qui modifie `plugins.txt`. Les versions viennent du catalogue de l'update center propre au cœur de `Dockerfile.jenkins` : elles sont compatibles avec ce cœur, et publiées depuis au moins 7 jours.
+2. **`RHDemo-Renovate`** vérifie que `plugins.txt` se résout dans l'image Jenkins (dépendances, version du cœur), merge la PR et envoie un mail « redémarrage de Jenkins requis ». Détail : [RENOVATE_AUTOMERGE_CI.md](../../docs/RENOVATE_AUTOMERGE_CI.md#5-plugins-et-image-du-controller-jenkins).
+3. **Redémarrage, à la main**, sur le poste Jenkins :
 
 ```bash
-# Prévisualiser les changements sans modifier plugins.txt
-./generate-pluginslist.sh --dry-run
-
-# Mettre à jour plugins.txt en place
-./generate-pluginslist.sh
+git pull
+./start-jenkins.sh
 ```
 
-Le script met à jour les versions directement dans `plugins.txt` en préservant la structure (catégories, commentaires), et met à jour la date de génération dans l'en-tête. Committer ensuite — le diff git rend les changements de versions explicites et auditables.
+`start-jenkins.sh` détecte que `plugins.txt` a changé depuis le dernier build. Il reconstruit l'image, arrête Jenkins, vide le répertoire `plugins/` du volume et redémarre : l'image réinstalle alors exactement les versions de `plugins.txt`. La configuration des plugins, rangée à la racine de `JENKINS_HOME`, est conservée. `./start-jenkins.sh --clean-plugins` force cette réinstallation sans changement de `plugins.txt`.
 
-> **Pourquoi pas `jenkins-plugin-cli --list` ?** Cette commande lit depuis `/usr/share/jenkins/ref/plugins/`, le répertoire baked dans l'image Docker au moment du build. Les mises à jour faites via l'UI Jenkins sont écrites dans le volume (`/var/jenkins_home/plugins/`) sans modifier la ref — les deux divergent. `generate-pluginslist.sh` lit directement les fichiers `MANIFEST.MF` dans le volume via `docker compose exec`, sans passer par l'API HTTP.
+> **Pourquoi une réinstallation complète ?** Au démarrage, l'image officielle ne remplace un plugin du volume que s'il n'a pas été mis à jour dans l'interface (fichiers marqueurs `*.jpi.version_from_image`), et sa comparaison de versions se trompe quand le nombre de segments diffère : le 2026-12-12, `apache-httpcomponents-client-5-api` 5.6.5-212 a été remplacé par la 5.6-193 de l'image, jugée plus récente. Vider `plugins/` contourne ces deux mécanismes.
 
-**Étape 3 — Reconstruire l'image proprement :**
+**Mise à jour urgente** (correctif de sécurité qui ne peut pas attendre le délai de 7 jours ; les alertes de sécurité des plugins restent affichées dans l'interface d'administration) : modifier la ligne du plugin dans `plugins.txt`, committer sur la branche d'évolution, puis `./start-jenkins.sh`. Le build de l'image échoue si une dépendance doit aussi monter (`jenkins-plugin-cli` indique laquelle et la version requise). Ne pas passer par l'interface : le prochain `./start-jenkins.sh` qui réinstalle les plugins reviendrait aux versions de `plugins.txt`.
 
-```bash
-./start-jenkins.sh --clean-plugins
-```
-
-> `--clean-plugins` purge les plugins du volume Jenkins **et** force `docker build --no-cache` pour que `jenkins-plugin-cli` réinstalle exactement les versions du lockfile (sans cache Docker). Sans `--no-cache`, Docker réutiliserait la couche `RUN jenkins-plugin-cli` même si les versions ont changé.
+**Branche de la copie de travail.** `start-jenkins.sh` lit `plugins.txt` (et `casc/`, monté dans le conteneur) dans la copie de travail du poste Jenkins : elle doit être sur la branche des jobs, celle de `jenkins-casc.yaml`. Avant une réinstallation des plugins, le script le vérifie et demande confirmation sinon. À une release, la nouvelle branche d'évolution part de `master`, qui a le même `plugins.txt` : rien n'est réinstallé.
 
 ## 🔨 Création des pipelines pour RHDemo
 
@@ -861,7 +852,7 @@ docker-compose logs jenkins
 ### Plugins ne s'installent pas
 
 ```bash
-# Purge du volume + rebuild image sans cache (réinstalle les versions du lockfile)
+# Rebuild de l'image sans cache, puis réinstallation des versions de plugins.txt
 ./start-jenkins.sh --clean-plugins
 
 # Si le problème persiste, forcer aussi le rebuild de l'image agent

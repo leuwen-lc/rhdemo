@@ -1,11 +1,12 @@
 ---
 statut: actif
-verifie_le: 2026-11-25
+verifie_le: 2026-12-12
 sources:
   - rhDemo/Jenkinsfile-Renovate
   - rhDemo/infra/stagingkub/scripts/renovate-infra-gate.sh
   - renovate.json
   - rhDemo/infra/jenkins-docker/casc/jenkins-casc.yaml
+  - rhDemo/infra/jenkins-docker/start-jenkins.sh
 ---
 
 # Mises à jour Renovate validées et mergées par Jenkins
@@ -29,7 +30,7 @@ Le job est déclaré dans [`jenkins-casc.yaml`](../infra/jenkins-docker/casc/jen
    2. **Synchronisation** : si la branche est en retard sur la base, merge de la base dans la branche et push (voir [Synchronisation](#synchronisation-avec-la-base)).
    3. **Validation** selon les fichiers modifiés (voir [Aiguillage](#aiguillage-de-la-validation)).
    4. **Merge** si la validation passe, sinon commentaire d'échec et PR laissée ouverte.
-4. **Notification** : un mail n'est envoyé qu'en cas d'échec du build. Un succès qui merge déclenche `RHDemo-CI` sur la base, qui envoie son propre mail ; un passage sans PR à merger est le cas normal.
+4. **Notification** : un mail est envoyé en cas d'échec du build. Un succès qui merge déclenche `RHDemo-CI` sur la base, qui envoie son propre mail ; un passage sans PR à merger est le cas normal. Seule exception : un merge de plugins ou d'image du controller Jenkins envoie un mail « redémarrage de Jenkins requis » ([chemin 5](#5-plugins-et-image-du-controller-jenkins)).
 
 ## Comptes et credentials
 
@@ -67,7 +68,8 @@ Création : `openbao-setup.py jenkins` pour les références OpenBao, interface 
 | `matchUpdateTypes: ["major"]` → `dependencyDashboardApproval` | Montée majeure seulement après approbation dans le tableau de bord |
 | `matchUpdateTypes: ["patch", "minor"]` → `automerge: false` | Renovate ne merge jamais lui-même |
 | `kindest/node` → approbation, pas d'automerge | Changer la version de Kubernetes impose une reconstruction du cluster |
-| `rhdemo-api`, manager `jenkins` → `enabled: false` | Image applicative et plugins Jenkins exclus |
+| `rhdemo-api` → `enabled: false` | Image applicative exclue |
+| manager `jenkins` → `overrideDatasource: custom.jenkins-lts`, `groupName`, `separateMajorMinor: false`, pas d'approbation | Plugins de `plugins.txt` en une seule PR, versions prises dans le catalogue du cœur Jenkins ([chemin 5](#5-plugins-et-image-du-controller-jenkins)) |
 | `osvVulnerabilityAlerts`, `rebaseWhen: "behind-base-branch"` | Alertes de vulnérabilité OSV ; rebase par Renovate quand la PR est en retard |
 | `prHourlyLimit: 8`, `prConcurrentLimit: 15` | 8 PR créées au plus par passage (un seul passage par jour), 15 PR ouvertes au plus. Les valeurs par défaut de `config:recommended` (2 et 10) laissaient des mises à jour « rate-limited » dans le tableau de bord. Plafond gardé à cause de la durée du build (voir [Limites connues](#limites-connues)) |
 
@@ -126,14 +128,15 @@ Ce mécanisme coexiste avec le `rebaseWhen: "behind-base-branch"` de Renovate.
 
 ## Aiguillage de la validation
 
-Un `mvnw verify` ne valide ni un composant Kubernetes ni une image Docker : le code Java ne change pas, les tests passeraient sans avoir exercé le changement. Le chemin de validation est donc choisi à partir de `git diff --name-only` (liste affichée dans la console avec le chemin retenu), parmi quatre chemins exclusifs, dans cet ordre :
+Un `mvnw verify` ne valide ni un composant Kubernetes ni une image Docker : le code Java ne change pas, les tests passeraient sans avoir exercé le changement. Le chemin de validation est donc choisi à partir de `git diff --name-only` (liste affichée dans la console avec le chemin retenu), parmi cinq chemins exclusifs :
 
 | # | Détection | Validation |
 | --- | --- | --- |
 | 1 | Le diff touche `infra/stagingkub/scripts/components/install-or-upgrade-*.sh` ou `kind-config.yaml` | Dry-run Kubernetes + Trivy sur les images du chart |
 | 2 | Le diff ne touche **que** `Jenkinsfile-CI` et/ou `infra/stagingkub/helm/rhdemo/values.yaml` | Trivy sur les images ajoutées |
 | 3 | Le diff touche `pom.xml`, `frontend/package.json` ou `frontend/package-lock.json` | Maven (build, tests) + OWASP Dependency-Check |
-| 4 | Aucun des cas précédents | Aucune : validation directe |
+| 4 | Aucun des autres cas | Aucune : validation directe |
+| 5 | Le diff ne touche **que** `infra/jenkins-docker/plugins.txt` et/ou `Dockerfile.jenkins` | Résolution de `plugins.txt` par `jenkins-plugin-cli` dans l'image Jenkins |
 
 Un seul job liste, valide et merge : un second job séparé aurait dupliqué le listing, la synchronisation et le merge, avec un risque de traiter deux fois la même PR.
 
@@ -176,6 +179,24 @@ Sans manifeste de dépendances modifié, OWASP scannerait exactement le même ar
 
 **Ce chemin merge sans scan préalable** les images des Dockerfiles et des fichiers Docker Compose : postgres, keycloak, nginx, base de l'application, builder Maven et images de l'usine logicielle. Le délai avant installation s'applique, et `RHDemo-CI` scanne ensuite sur la base les images qu'il couvre.
 
+### 5. Plugins et image du controller Jenkins
+
+`plugins.txt` est la source des versions des plugins ; ils ne se mettent plus à jour dans l'interface ([infra/jenkins-docker/README.md](../infra/jenkins-docker/README.md#mettre-à-jour-les-plugins)).
+
+**Versions proposées.** Le datasource natif de Renovate (`jenkins-plugins`) propose la dernière version de chaque plugin, sans tenir compte du cœur qu'elle exige : en décembre 2026, junit 1467 exigeait le cœur hebdomadaire 2.589, pour une image en LTS 2.580.3. Dans une PR groupée, un tel plugin bloquerait toutes les autres montées jusqu'à la LTS suivante. Le filtre prévu par Renovate (`constraintsFiltering: strict`) ne fonctionne pas ici : le datasource écrit la contrainte `>=2.589`, que la versioning Maven des plugins ne reconnaît pas, et toutes les versions sont écartées (constaté sur Renovate 45.15). Les plugins passent donc par la source de données `custom.jenkins-lts` : le catalogue de l'update center propre au cœur (`update-center.actual.json?version=<cœur>`), celui que consulte Jenkins lui-même, qui ne contient que des versions compatibles. Le stage « Scan Renovate » lit la version du cœur dans `Dockerfile.jenkins`, seul fichier qui la porte, et définit cette source par `RENOVATE_CUSTOM_DATASOURCES`. Un Renovate lancé hors de ce job ne la connaît pas. Avant Renovate, le stage vérifie que le catalogue se lit : une adresse devenue invalide arrêterait sinon les montées de plugins sans alerte. Échec : build en échec, donc mail.
+
+Le catalogue ne donne qu'une version par plugin, la plus récente : tant qu'elle a moins de 7 jours, le plugin attend. Sur les 6 mois précédant décembre 2026, aucun des 110 plugins n'aurait été bloqué en permanence ; les plus actifs attendent souvent (coverage 136 jours sur 180, configuration-as-code 118, junit 112) et montent entre deux publications.
+
+**Validation.** `jenkins-plugin-cli --no-download` résout `plugins.txt` dans l'image de base de `Dockerfile.jenkins` (celle de la PR), comme le `RUN` du Dockerfile, sans construire l'image. Il échoue si une dépendance épinglée est plus ancienne que ce qu'exige un plugin, ou si un plugin exige un cœur plus récent que l'image (vérifié le 2026-12-12). Aucun credential n'est exposé : `plugins.txt` n'est lu que comme une liste, et l'image doit être `jenkins/jenkins` épinglée par digest, déjà soumise au contrôle des 48 h. Résolution archivée dans `jenkins-plugins-resolution-pr<N>.txt`.
+
+| Résultat | Effet |
+| --- | --- |
+| Résolution sans erreur | merge |
+| Seulement des dépendances trop anciennes (`depends on … but there is an older version defined`) | **attente** : ni merge ni échec, commentaire unique sur la PR. La dépendance, encore dans le délai de 7 jours, rejoindra la PR groupée ; la PR est revérifiée à chaque passage |
+| Autre erreur (cœur trop récent, plugin introuvable…) | échec, mail |
+
+**Application.** Rien ne change sur l'instance avant le redémarrage, laissé à la main : Jenkins ne se reconstruit pas lui-même (moindre privilège). Le mail de redémarrage indique la marche à suivre : `git checkout <BASE_BRANCH> && git pull`, puis `./start-jenkins.sh`, qui réinstalle tous les plugins quand `plugins.txt` a changé, après confirmation si la copie de travail n'est pas sur la branche des jobs. Une PR de `Dockerfile.jenkins` (cœur Jenkins) suit le même chemin : sa validation résout le `plugins.txt` de la base dans la nouvelle image.
+
 ## Merge
 
 Merge par l'API Forgejo en **squash** : un seul commit par PR, historique linéaire, branche supprimée. Cela suppose « Allow squash merging » activé dans les réglages du dépôt. L'appel est retenté jusqu'à quatre fois, car Forgejo refuse un merge tant qu'il recalcule l'état de la PR. Si l'API répond en erreur, le job relit l'état réel de la PR avant de conclure : un merge a déjà abouti malgré une réponse 504. Un commentaire indique le résultat sur la PR.
@@ -195,9 +216,10 @@ Renovate tournait sur Codeberg Actions jusqu'à ce que le pool de runners `codeb
 
 - Seules les branches poussées dans le dépôt lui-même sont éligibles (`select(.head.repo.full_name == $repo)`), donc par un compte qui a déjà le droit Write ; les PR venant d'un fork sont ignorées.
 - Le code d'une PR (dépendance mise à jour, non revue) ne s'exécute jamais avec `FORGEJO_TOKEN` en environnement : le token n'est ouvert que pour le push de synchronisation, les commentaires et le merge.
-- Les montées majeures n'arrivent pas jusqu'au job sans approbation dans le tableau de bord.
+- Les montées majeures n'arrivent pas jusqu'au job sans approbation dans le tableau de bord, sauf les plugins Jenkins, dont presque toutes les versions passent pour majeures (chemin 5).
 - Délai avant installation : 7 jours pour une version (statut Renovate vérifié avant merge), 48 h pour un digest d'image.
 - Renovate ne peut exécuter qu'une commande, le vendoring des CRDs de NGF (`RENOVATE_ALLOWED_COMMANDS`, option globale fixée dans le pipeline et non modifiable par `renovate.json`).
+- La validation des plugins Jenkins (chemin 5) ne dispose d'aucun credential, et n'accepte comme image que `jenkins/jenkins` épinglée par digest.
 - Le credential d'infra (équivalent administrateur du cluster) n'est ouvert au script d'une PR qu'après la garde des PR d'infra (chemin 1), exécutée depuis la branche de base.
 - Tous les tokens sont des credentials Jenkins, dont la plupart référencent OpenBao (chaque lecture y est journalisée) ; aucun n'est en clair dans le dépôt.
 
@@ -207,3 +229,4 @@ Renovate tournait sur Codeberg Actions jusqu'à ce que le pool de runners `codeb
 2. **Conflits entre PR** : deux PR qui modifient le même fichier peuvent entrer en conflit après le merge de la première ; voir [Synchronisation](#synchronisation-avec-la-base).
 3. **Scan et validation liés** : si le scan Renovate échoue (image indisponible, configuration invalide, jeton Docker Hub expiré), la validation et le merge du passage sont sautés. Les séparer en deux jobs reste possible si cela devient gênant.
 4. **Images non scannées avant merge** : voir le chemin 4.
+5. **Plugins Jenkins** : le redémarrage reste manuel ; tant qu'il n'est pas fait, l'instance garde les versions précédentes. Le catalogue du cœur est une adresse de l'update center sans contrat d'API (vérifiée à chaque passage) ; voir le chemin 5.

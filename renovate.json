@@ -45,8 +45,12 @@
       "enabled": false
     },
     {
+      "description": "Plugins du controller Jenkins (rhDemo/infra/jenkins-docker/plugins.txt, manager natif jenkins). Source de donnees custom.jenkins-lts : catalogue de l'update center propre a la version du coeur de Dockerfile.jenkins, qui ne propose que des versions compatibles avec ce coeur. Elle est definie par Jenkinsfile-Renovate (variable RENOVATE_CUSTOM_DATASOURCES), seul endroit ou la version du coeur est connue : un Renovate lance hors de ce job ne la trouve pas. Une seule PR pour tous les plugins, car ils dependent les uns des autres ; les versions NNNN.vHASH passent presque toutes pour des montees majeures, d'ou ni approbation ni separation major/minor. Jenkinsfile-Renovate verifie la resolution de plugins.txt dans l'image Jenkins avant le merge ; le redemarrage de Jenkins reste manuel. Cf. rhDemo/docs/RENOVATE_AUTOMERGE_CI.md.",
       "matchManagers": ["jenkins"],
-      "enabled": false
+      "overrideDatasource": "custom.jenkins-lts",
+      "groupName": "plugins Jenkins",
+      "separateMajorMinor": false,
+      "dependencyDashboardApproval": false
     },
     {
       "description": "kindest/node (version Kubernetes du cluster stagingkub) : toute montée passe OBLIGATOIREMENT par une reconstruction complète du cluster + validation Cilium (cf. docs/MIGRATION_HELM4_KUB1.36.md). Jamais d'automerge, même patch/minor — approbation manuelle via le Dependency Dashboard.",

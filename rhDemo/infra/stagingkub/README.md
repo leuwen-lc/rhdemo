@@ -1,6 +1,6 @@
 ---
 statut: actif
-verifie_le: 2026-11-23
+verifie_le: 2026-12-12
 sources:
   - rhDemo/infra/stagingkub/scripts/init-stagingkub.sh
   - rhDemo/infra/stagingkub/kind-config.yaml

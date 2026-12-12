@@ -1,216 +1,54 @@
 ---
 statut: actif
-verifie_le: 2026-10-22
+verifie_le: 2026-12-12
 sources:
   - rhDemo/src/test/java/fr/leuwen/rhdemoAPI/config/TestSecurityConfig.java
   - rhDemo/src/main/java/fr/leuwen/rhdemoAPI/springconfig/SecurityConfig.java
+  - rhDemo/src/test/java/fr/leuwen/rhdemoAPI/config/TestDataLoader.java
+  - rhDemo/src/test/resources/application-test.yml
 ---
 
-# Tests d'Intégration Sans Dépendance Keycloak
+# Tests d'intégration sans Keycloak
 
-## Problème
+Les tests d'intégration (`*IT.java`, Failsafe : `./mvnw verify`) démarrent le contexte Spring complet sur une base H2 en mémoire, sans Keycloak ni PostgreSQL. L'authentification est simulée par `@WithMockUser` ; le reste de la sécurité (CSRF, CSP, règles d'accès, `@PreAuthorize`) est celui de la production.
 
-Les tests d'intégration Spring Boot échouaient car ils dépendaient de la configuration `SecurityConfig` qui nécessite une instance Keycloak en cours d'exécution (`ClientRegistrationRepository`, `GrantedAuthoritiesKeyCloakMapper`, etc.).
+## Profil `test`
 
-## Solution Mise en Place
+| Composant | Production | Profil `test` |
+| --- | --- | --- |
+| Chaîne de filtres | [`SecurityConfig`](../src/main/java/fr/leuwen/rhdemoAPI/springconfig/SecurityConfig.java) (`@Profile("!test")`) : login OAuth2 Keycloak | [`TestSecurityConfig`](../src/test/java/fr/leuwen/rhdemoAPI/config/TestSecurityConfig.java) (`@Profile("test")`) : authentification basique, utilisateur fourni par `@WithMockUser` |
+| Rôles | `GrantedAuthoritiesKeyCloakMapper` (`@Profile("!test")`) extrait les rôles du token | rôles déclarés dans `@WithMockUser(roles = …)`, sans préfixe `ROLE_` |
+| Base | PostgreSQL | H2 en mémoire, schéma créé par Hibernate (`ddl-auto: create-drop`) |
+| Données | `data.sql` | [`TestDataLoader`](../src/test/java/fr/leuwen/rhdemoAPI/config/TestDataLoader.java) : 4 employés insérés par le repository après la création du schéma |
+| Configuration | `application*.yml` | [`application-test.yml`](../src/test/resources/application-test.yml) |
 
-### 1. Profil de Test dans les Composants OAuth2
+## Ce que `TestSecurityConfig` reprend de la production
 
-Ajout de l'annotation `@Profile("!test")` pour désactiver la configuration OAuth2 pendant les tests :
+`TestSecurityConfig` ne remplace que le mode d'authentification. Le reste est identique à `SecurityConfig`, pour que les tests vérifient la sécurité réellement livrée :
 
-**`SecurityConfig.java`:**
-```java
-@Configuration
-@EnableWebSecurity
-@EnableMethodSecurity
-@Profile("!test") // Désactive cette configuration pour le profil "test"
-public class SecurityConfig {
-    // ... configuration OAuth2/Keycloak
-}
-```
+- **CSRF actif**, avec le même dépôt de jeton (`CspPolicyBuilder.createCsrfTokenRepository()`) et les mêmes exclusions (`/error*`, `/api-docs`, `/actuator/**`). Une requête POST, PUT ou DELETE doit porter un jeton : `.with(csrf())` dans MockMvc. Le gestionnaire `TestSpaCsrfTokenRequestHandler` valide le jeton sans masquage XOR, comme `SpaCsrfTokenRequestHandler` en production ([CSRF_GUIDE.md](CSRF_GUIDE.md)).
+- **CSP** construite par le même `CspPolicyBuilder` ([SECURITE_WEB_CSP.md](SECURITE_WEB_CSP.md)).
+- **Règles d'accès** : `/actuator/health` et `/actuator/prometheus` publics, autres endpoints actuator et `/api-docs/**` réservés au rôle `admin`, `/front` aux rôles `consult` et `MAJ`, le reste authentifié.
+- **`@EnableMethodSecurity`** : les `@PreAuthorize` des contrôleurs s'appliquent.
 
-**`GrantedAuthoritiesKeyCloakMapper.java`:**
-```java
-@Component
-@Profile("!test") // Désactive ce mapper pour les tests
-public class GrantedAuthoritiesKeyCloakMapper implements GrantedAuthoritiesMapper {
-    // ... extraction des rôles depuis le token Keycloak
-}
-```
+Une évolution des règles de `SecurityConfig` doit donc être reportée dans `TestSecurityConfig`.
 
-### 2. Configuration de Sécurité Pour Tests
+## Client OAuth2 factice
 
-Création de `TestSecurityConfig.java` qui remplace `SecurityConfig` pendant les tests :
+`SecurityConfig` désactivé, l'auto-configuration OAuth2 de Spring Boot lit toujours `spring.security.oauth2.client.*`. `application-test.yml` déclare donc un client `keycloak` factice (identifiants et URL de test) : le contexte démarre sans jamais contacter de serveur.
 
-**Fichier**: `src/test/java/fr/leuwen/rhdemoAPI/config/TestSecurityConfig.java`
+## Écrire un test d'intégration
 
-```java
-@Configuration
-@EnableWebSecurity
-@EnableMethodSecurity
-@Profile("test") // Active uniquement pour le profil "test"
-public class TestSecurityConfig {
-    @Bean
-    public SecurityFilterChain testFilterChain(HttpSecurity http) throws Exception {
-        http
-            .csrf(csrf -> csrf.disable())
-            .authorizeHttpRequests(auth -> auth
-                .requestMatchers("/who", "/error*", "/api-docs", "/actuator/**").permitAll()
-                .anyRequest().authenticated()
-            )
-            .httpBasic(basic -> {});
-        return http.build();
-    }
-}
-```
-
-Cette configuration:
-- **Désactive CSRF** pour simplifier les tests
-- **Désactive OAuth2/Keycloak** - pas besoin de serveur externe
-- **Utilise l'authentification basique** - mockée via `@WithMockUser`
-- **Préserve `@EnableMethodSecurity`** - permet les annotations `@PreAuthorize` sur les contrôleurs
-
-### 3. Configuration de Test avec H2
-
-**Fichier**: `src/test/resources/application-test.properties`
-
-```properties
-# Utilise H2 en mémoire au lieu de PostgreSQL
-spring.datasource.url=jdbc:h2:mem:testdb
-spring.datasource.driver-class-name=org.h2.Driver
-spring.datasource.username=sa
-spring.datasource.password=
-
-# Laisse Hibernate créer le schéma
-spring.jpa.hibernate.ddl-auto=create-drop
-
-# IMPORTANT: Charge les données APRÈS création du schéma
-spring.jpa.defer-datasource-initialization=true
-spring.sql.init.mode=always
-
-# CRITIQUE: Désactive complètement l'auto-configuration OAuth2
-# Sans cela, Spring tente de se connecter à Keycloak même avec @Profile
-spring.autoconfigure.exclude=\
-  org.springframework.boot.autoconfigure.security.oauth2.client.servlet.OAuth2ClientAutoConfiguration,\
-  org.springframework.boot.autoconfigure.security.oauth2.resource.servlet.OAuth2ResourceServerAutoConfiguration
-```
-
-**Données de test**: Utilise `src/main/resources/data.sql` (chargé automatiquement par Spring)
-
-### 4. Annotation des Tests
+Annotations utilisées par les tests existants (par exemple [`EmployeControllerIT`](../src/test/java/fr/leuwen/rhdemoAPI/controller/EmployeControllerIT.java)) :
 
 ```java
 @SpringBootTest
-@TestPropertySource(locations = "classpath:application-test.properties")
+@TestPropertySource(locations = "classpath:application-test.yml")
 @AutoConfigureMockMvc
-@ActiveProfiles("test") // Active le profil "test"
-public class EmployeControllerTest {
-    
-    @Autowired
-    private MockMvc mockMVC;
-    
-    @Test
-    @WithMockUser(username = "UtilisateurTest", roles = {"consult"})
-    public void testGetEmployes() throws Exception {
-        mockMVC.perform(get("/api/employes"))
-            .andExpect(status().isOk())
-            .andExpect(jsonPath("$[0].prenom", is("Laurent")));
-    }
-    
-    @Test
-    @WithMockUser(username = "UtilisateurTest", roles = {"Mauvais role"})
-    public void testGetEmployesRoleErrone() throws Exception {
-        mockMVC.perform(get("/api/employes"))
-            .andExpect(status().is4xxClientError());
-    }
-}
+@ActiveProfiles("test")
+@Import(TestDataLoader.class)
 ```
 
-## Avantages de Cette Approche
-
-✅ **Tests indépendants** - Pas besoin de Keycloak en cours d'exécution  
-✅ **Tests plus rapides** - Base H2 en mémoire  
-✅ **Sécurité préservée** - `@PreAuthorize` fonctionne toujours avec `@WithMockUser`  
-✅ **Production inchangée** - `SecurityConfig` reste actif en production  
-✅ **CI/CD friendly** - Tests exécutables sans services externes
-
-## Utilisation
-
-### Exécuter les tests
-
-```bash
-# Via Maven
-./mvnw test
-
-# Via IDE
-# Exécuter EmployeControllerTest.java
-```
-
-### Ajouter de nouveaux tests
-
-1. Utiliser `@WithMockUser` pour simuler l'authentification
-2. Définir les `roles` selon les besoins (sans préfixe "ROLE_")
-3. Les annotations `@PreAuthorize` sur les contrôleurs sont respectées
-
-### Exemple de test avec différents rôles
-
-```java
-@Test
-@WithMockUser(username = "admin", roles = {"admin"})
-public void testActuatorAvecRoleAdmin() throws Exception {
-    mockMVC.perform(get("/actuator/health"))
-        .andExpect(status().isOk());
-}
-
-@Test
-@WithMockUser(username = "user", roles = {"consult"})
-public void testActuatorSansRoleAdmin() throws Exception {
-    mockMVC.perform(get("/actuator/health"))
-        .andExpect(status().isForbidden());
-}
-```
-
-## Fichiers Modifiés/Créés
-
-- ✏️ `src/main/java/fr/leuwen/rhdemoAPI/springconfig/SecurityConfig.java` - Ajout `@Profile("!test")`
-- ✏️ `src/main/java/fr/leuwen/rhdemoAPI/springconfig/GrantedAuthoritiesKeyCloakMapper.java` - Ajout `@Profile("!test")`
-- ✨ `src/test/java/fr/leuwen/rhdemoAPI/config/TestSecurityConfig.java` - Nouvelle configuration de test
-- ✨ `src/test/resources/application-test.properties` - Configuration H2, profil test et exclusion OAuth2
-
-- ✏️ `src/test/java/fr/leuwen/rhdemoAPI/EmployeControllerTest.java` - Ajout `@ActiveProfiles("test")`
-
-## Notes Techniques
-
-### Pourquoi Exclure l'Auto-Configuration OAuth2 ?
-
-L'ajout de `@Profile("!test")` sur `SecurityConfig` ne suffit pas. Spring Boot possède des **auto-configurations** qui se chargent automatiquement :
-
-- `OAuth2ClientAutoConfiguration` - Configure le client OAuth2
-- `OAuth2ResourceServerAutoConfiguration` - Configure le serveur de ressources
-
-Ces auto-configurations tentent de **se connecter à Keycloak** même si `SecurityConfig` est désactivé, car elles lisent les propriétés `spring.security.oauth2.client.*` depuis `application.properties`.
-
-**Solution**: Exclure explicitement ces auto-configurations dans `application-test.properties` :
-
-```properties
-spring.autoconfigure.exclude=\
-  org.springframework.boot.autoconfigure.security.oauth2.client.servlet.OAuth2ClientAutoConfiguration,\
-  org.springframework.boot.autoconfigure.security.oauth2.resource.servlet.OAuth2ResourceServerAutoConfiguration
-```
-
-### Ordre de Chargement des Données
-
-L'ordre est crucial avec H2 et Hibernate :
-
-1. `spring.jpa.hibernate.ddl-auto=create-drop` - Hibernate crée le schéma
-2. `spring.jpa.defer-datasource-initialization=true` - Attend que Hibernate termine
-3. `spring.sql.init.mode=always` - Charge `data.sql`
-
-Sans `defer-datasource-initialization`, Spring tente de charger `data.sql` avant que Hibernate ne crée les tables → erreur!
-
-### Profils Spring
-
-- **Profil Production** (par défaut) : `SecurityConfig` actif, OAuth2/Keycloak requis
-- **Profil Test** (`test`) : `TestSecurityConfig` actif, authentication mockée
-
-Le profil est activé via `@ActiveProfiles("test")` dans les tests.
+- Authentification : `@WithMockUser(username = "…", roles = {"consult"})` sur la méthode de test, ou `.with(user(…).roles(…))` sur la requête.
+- Écriture : ajouter `.with(csrf())`, sinon la requête est refusée en 403.
+- Nommage : suffixe `IT` (ou `ITCase`), exécuté par Failsafe et non par Surefire.

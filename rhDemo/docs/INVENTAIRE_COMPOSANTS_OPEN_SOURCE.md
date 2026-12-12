@@ -1,6 +1,6 @@
 ---
 statut: actif
-verifie_le: 2026-11-22
+verifie_le: 2026-12-12
 sources:
   - rhDemo/pom.xml
   - rhDemo/frontend/package.json
@@ -35,6 +35,6 @@ sources:
 >
 > - Back-end Java : SBOM Trivy de l'image `rhdemo-api:1.1.10-SNAPSHOT-705` → 127 artefacts Maven embarqués dans `app.jar` (dont l'application elle-même et 2 doublons probables liés à un artefact de scan Trivy).
 > - Front-end JavaScript : `rhDemo/frontend/package-lock.json` → 151 paquets npm (arbre complet, y compris l'outillage de build Vite).
-> - Jenkins : `rhDemo/infra/jenkins-docker/plugins.txt` → 25 plugins directs + 83 dépendances transitives verrouillées = 108 entrées au total.
+> - Jenkins : `rhDemo/infra/jenkins-docker/plugins.txt` → 25 plugins directs + 85 dépendances transitives verrouillées = 110 entrées au total.
 >
 > L'estimation globale dédoublonnée (950–1 200) applique le même facteur de recouvrement que l'estimation précédente (~15–20 %, essentiellement dû aux paquets système partagés entre les images Docker des catégories Sécurité, Conteneurs/K8s, Services CI/CD et Observabilité) à la nouvelle somme brute des fourchettes (~1 160–1 430), dominée désormais par l'écosystème npm du front-end.

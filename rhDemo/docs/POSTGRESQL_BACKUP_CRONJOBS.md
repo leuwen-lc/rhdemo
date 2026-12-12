@@ -1,6 +1,6 @@
 ---
 statut: actif
-verifie_le: 2026-11-22
+verifie_le: 2026-12-12
 sources:
   - rhDemo/infra/stagingkub/helm/rhdemo/templates/postgresql-backup-cronjob.yaml
   - rhDemo/infra/stagingkub/helm/rhdemo/values.yaml

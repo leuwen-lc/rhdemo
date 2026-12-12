@@ -1,6 +1,6 @@
 ---
 statut: actif
-verifie_le: 2026-11-22
+verifie_le: 2026-12-12
 sources:
   - rhDemo/infra/dev/docker-compose.yml
   - rhDemo/infra/ephemere/docker-compose.yml

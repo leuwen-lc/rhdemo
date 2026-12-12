@@ -1,6 +1,6 @@
 ---
 statut: actif
-verifie_le: 2026-11-25
+verifie_le: 2026-12-12
 sources:
   - rhDemo/pom.xml
   - rhDemo/Jenkinsfile-CI

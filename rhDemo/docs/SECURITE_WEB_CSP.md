@@ -1,6 +1,6 @@
 ---
 statut: actif
-verifie_le: 2026-10-22
+verifie_le: 2026-12-12
 sources:
   - rhDemo/src/main/java/fr/leuwen/rhdemoAPI/springconfig/SecurityConfig.java
   - rhDemo/src/main/java/fr/leuwen/rhdemoAPI/springconfig/CspPolicyBuilder.java
@@ -139,9 +139,9 @@ private String buildCspDirectives() {
 
 ```java
 .csrf(csrf -> csrf
-    .csrfTokenRepository(CookieCsrfTokenRepository.withHttpOnlyFalse())
+    .csrfTokenRepository(cspPolicyBuilder.createCsrfTokenRepository()) // HttpOnly=false, Secure, SameSite=Strict
     .csrfTokenRequestHandler(new SpaCsrfTokenRequestHandler())
-    .ignoringRequestMatchers("/who", "/error*", "/api-docs", "/actuator/**")
+    .ignoringRequestMatchers("/error*", "/api-docs", "/actuator/**")
 )
 ```
 

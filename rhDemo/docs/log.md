@@ -599,3 +599,10 @@ Exception assumée à l'immuabilité : dans ce journal et dans les docs `histori
 - `start-jenkins.sh` demande confirmation avant de réinstaller les plugins si la copie de travail n'est pas sur la branche des jobs (`jenkins-casc.yaml`) ; le mail de redémarrage de `Jenkinsfile-Renovate` indique la branche. Note ajoutée à l'étape 5 de [GIT-PROCEDURE-RELEASE.md](GIT-PROCEDURE-RELEASE.md) ; `release.sh` inchangé, il met déjà à jour `BASE_BRANCH` et `baseBranchPatterns`.
 - `generate-pluginslist.sh` supprimé : il recopiait dans `plugins.txt` les versions installées par l'interface, sens inverse de la nouvelle source des versions. Mise à jour urgente : modifier `plugins.txt` à la main ([infra/jenkins-docker/README.md](../infra/jenkins-docker/README.md#mettre-à-jour-les-plugins)).
 
+## [2026-12-12] lint | Revérification des docs actifs après les changements de sources
+
+- `docs-lint.py` : 0 erreur, 26 docs signalés « source modifiée après `verifie_le` ». Pour chacun, commits des sources examinés depuis `verifie_le` : les montées de version des bots ne laissent aucune version périmée dans les docs.
+- Corrigés : [CSRF_GUIDE.md](CSRF_GUIDE.md) et [SECURITE_WEB_CSP.md](SECURITE_WEB_CSP.md) (`/who` retiré des exclusions CSRF depuis la 1.1.6, dépôt de jeton construit par `CspPolicyBuilder.createCsrfTokenRepository()`) ; [TESTS_INTEGRATION_SANS_KEYCLOAK.md](TESTS_INTEGRATION_SANS_KEYCLOAK.md) réécrit (`TestSecurityConfig` garde le CSRF et les règles de production, `application-test.yml`, client OAuth2 factice, `TestDataLoader`) ; [IMAGE_VERSIONS_MANAGEMENT.md](IMAGE_VERSIONS_MANAGEMENT.md) (`renovate/renovate` épinglée par digest, renvoi pour les plugins) ; [INVENTAIRE_COMPOSANTS_OPEN_SOURCE.md](INVENTAIRE_COMPOSANTS_OPEN_SOURCE.md) (110 entrées dans `plugins.txt`).
+- `verifie_le` mis à jour pour ces 5 docs et 19 docs encore exacts au regard des changements de leurs sources (vérification limitée à ces changements, pas une relecture complète).
+- Reste ouvert : l'écart `/who`, antérieur aux dernières vérifications, montre que des docs vérifiés peuvent contenir des écarts plus anciens que leur `verifie_le`.
+

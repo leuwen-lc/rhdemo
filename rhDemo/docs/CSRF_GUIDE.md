@@ -1,6 +1,6 @@
 ---
 statut: actif
-verifie_le: 2026-10-22
+verifie_le: 2026-12-12
 sources:
   - rhDemo/src/main/java/fr/leuwen/rhdemoAPI/springconfig/SecurityConfig.java
   - rhDemo/frontend/src/services/api.js
@@ -55,10 +55,11 @@ public class SecurityConfig {
         http 
         // Active la protection CSRF avec cookie accessible en JavaScript
         .csrf(csrf -> csrf
-            .csrfTokenRepository(CookieCsrfTokenRepository.withHttpOnlyFalse())
+            // CspPolicyBuilder : CookieCsrfTokenRepository.withHttpOnlyFalse(), Secure, SameSite=Strict
+            .csrfTokenRepository(cspPolicyBuilder.createCsrfTokenRepository())
             .csrfTokenRequestHandler(new SpaCsrfTokenRequestHandler())
             // Ignorer CSRF pour les endpoints publics et actuator
-            .ignoringRequestMatchers("/who", "/error*", "/api-docs", "/actuator/**")
+            .ignoringRequestMatchers("/error*", "/api-docs", "/actuator/**")
         )
         // ... reste de la configuration
         ;
@@ -331,8 +332,8 @@ console.log(document.cookie);
 
 1. **Vérifier la configuration Spring**
    ```java
-   // Dans SecurityConfig.java
-   .csrfTokenRepository(CookieCsrfTokenRepository.withHttpOnlyFalse())
+   // Dans CspPolicyBuilder.createCsrfTokenRepository(), appelé par SecurityConfig.java
+   CookieCsrfTokenRepository.withHttpOnlyFalse()
    // ⚠️ withHttpOnlyFalse() est OBLIGATOIRE
    ```
 
@@ -499,12 +500,12 @@ Cochez au fur et à mesure :
 
 | Aspect | Configuration |
 |--------|---------------|
-| **Token Repository** | `CookieCsrfTokenRepository.withHttpOnlyFalse()` |
+| **Token Repository** | `CookieCsrfTokenRepository.withHttpOnlyFalse()`, construit par `CspPolicyBuilder.createCsrfTokenRepository()` (`Secure` selon l'environnement, `SameSite=Strict`) |
 | **Request Handler** | `SpaCsrfTokenRequestHandler` (custom) |
 | **Validation** | `CsrfTokenRequestAttributeHandler` (simple, pas XOR) |
 | **Cookie** | XSRF-TOKEN (HttpOnly=false, SameSite=Strict) |
 | **Header** | X-XSRF-TOKEN (ajouté par intercepteur Axios) |
-| **Endpoints exclus** | `/who`, `/error*`, `/api-docs`, `/actuator/**` |
+| **Endpoints exclus** | `/error*`, `/api-docs`, `/actuator/**` |
 | **Modifications frontend** | 1 fichier (api.js) - intercepteur Axios |
 | **Modifications composants Vue** | 0 (automatique via intercepteur) |
 | **Impact tests Selenium** | 0 (fonctionne automatiquement) |

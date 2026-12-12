@@ -1,6 +1,6 @@
 ---
 statut: actif
-verifie_le: 2026-11-25
+verifie_le: 2026-12-12
 sources:
   - rhDemo/infra/stagingkub/helm/rhdemo/values.yaml
   - rhDemo/infra/ephemere/docker-compose.yml
@@ -58,8 +58,11 @@ Dans stagingkub, `global.images` est la source unique des images tierces du char
 | [`infra/jenkins-docker/Dockerfile.agent`](../infra/jenkins-docker/Dockerfile.agent) | `jenkins/inbound-agent` (agents) |
 | [`infra/jenkins-docker/docker-compose.yml`](../infra/jenkins-docker/docker-compose.yml) | `tecnativa/docker-socket-proxy`, `sonarqube`, `postgres` (base de SonarQube), `openbao/openbao` ([OPENBAO.md](OPENBAO.md)) |
 | [`infra/jenkins-docker/docker-compose.zap.yml`](../infra/jenkins-docker/docker-compose.zap.yml) | `zaproxy/zap-stable` |
+| [`Jenkinsfile-Renovate`](../Jenkinsfile-Renovate) | `renovate/renovate` (`RENOVATE_IMAGE`, suivie par un `customManager` de `renovate.json`) |
 
-Restent **épinglés par tag seulement** : le registre local `registry:3` (`infra/jenkins-docker/docker-compose.yml`), ainsi que l'image `renovate/renovate` (`RENOVATE_IMAGE` de `Jenkinsfile-Renovate`). Renovate les suit par tag, avec le délai de 7 jours des nouvelles versions.
+Reste **épinglé par tag seulement** : le registre local `registry:3` (`infra/jenkins-docker/docker-compose.yml`). Renovate le suit par tag, avec le délai de 7 jours des nouvelles versions.
+
+Les plugins du contrôleur (`plugins.txt`) ne sont pas des images : ils suivent leur propre circuit, décrit au [chemin 5 de RENOVATE_AUTOMERGE_CI.md](RENOVATE_AUTOMERGE_CI.md#5-plugins-et-image-du-controller-jenkins).
 
 ### Composants système de stagingkub
 

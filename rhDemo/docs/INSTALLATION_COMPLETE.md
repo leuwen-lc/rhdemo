@@ -1,6 +1,6 @@
 ---
 statut: actif
-verifie_le: 2026-11-25
+verifie_le: 2026-12-12
 sources:
   - rhDemo/infra/jenkins-docker/init-registry-certs.sh
   - rhDemo/infra/jenkins-docker/start-jenkins.sh

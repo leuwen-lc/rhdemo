@@ -105,8 +105,11 @@ pipeline {
                     // (lecture seule, dépôts publics) ; le registre docker.io accepte login + jeton.
                     // Échec de connexion (jeton expiré ou révoqué) : build en échec, donc mail,
                     // plutôt qu'un passage sans dates qui bloquerait les images en silence.
-                    // set +x : le jeton temporaire n'est pas masqué par Jenkins, il ne doit pas
-                    // apparaître dans la trace du shell ; il ne transite que par l'environnement.
+                    // Shebang bash : Jenkins lance alors le script sans « sh -xe », donc sans trace
+                    // (le jeton temporaire n'est pas masqué par Jenkins, il ne doit pas apparaître
+                    // dans la trace du shell ; il ne transite que par l'environnement) ; -e est remis
+                    // explicitement, -u en plus. Pas de pipefail : un échec de curl doit laisser un
+                    // résultat vide, testé juste après avec un message explicite.
                     //
                     // Image officielle Renovate en conteneur frère (via docker-socket-proxy),
                     // comme pour ephemere. Clé GPG passée en base64 via variable d'environnement
@@ -122,8 +125,8 @@ pipeline {
                     // et ne propage pas forcément un GNUPGHOME custom, retombant alors sur son
                     // défaut ($HOME/.gnupg) — la clé doit donc être importée à cet emplacement par
                     // défaut précisément, sans quoi git commit échoue avec "gpg: No secret key".
-                    sh '''
-                        set +x
+                    sh '''#!/bin/bash
+                        set -eu
                         DOCKERHUB_JWT=$(jq -n --arg u "$DOCKERHUB_USER" --arg p "$DOCKERHUB_TOKEN" '{identifier:$u, secret:$p}' |
                             curl -sf --max-time 30 -X POST -H 'Content-Type: application/json' -d @- https://hub.docker.com/v2/auth/token |
                             jq -r '.access_token // empty')

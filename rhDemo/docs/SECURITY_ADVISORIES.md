@@ -4,6 +4,14 @@ Ce document trace les vulnérabilités critiques détectées et les actions de r
 
 ---
 
+## tools.jackson.core:jackson-databind (build #1180)
+
+- **Date** : 2026-12-12 — **Outil** : OWASP Dependency-Check — **Source** : `fixcve-auto` (procédure déterministe)
+- **Remédiation automatique — risque accepté (temporaire, en attente de correctif upstream)** :
+  - `tools.jackson.core:jackson-databind` 3.1.8 (CVE-2026-142546, CVSS 8.7) — critère B, `[PENDING_UPSTREAM_FIX]`
+
+---
+
 ## DOMPurify (build #1157)
 
 - **Date** : 2026-12-05 — **Outil** : OWASP Dependency-Check — **Source** : `fixcve-auto` (procédure déterministe)

@@ -22,4 +22,10 @@
         <vulnerabilityName>GHSA-fc5q-39xc-vjpf</vulnerabilityName>
     </suppress>
 
+    <suppress>
+        <notes>[PENDING_UPSTREAM_FIX] CVE-2026-142546 : tools.jackson.core:jackson-databind 3.1.8 (CVSS 8.7). Critère B : aucun correctif publié dans la branche installée (avis OSV + registre), CVSS &lt; 9.0 ; acceptation temporaire revérifiée à chaque cycle. Remédiation automatique build #1180.</notes>
+        <packageUrl regex="true">^pkg:maven/tools\.jackson\.core/.*$</packageUrl>
+        <cve>CVE-2026-142546</cve>
+    </suppress>
+
 </suppressions>

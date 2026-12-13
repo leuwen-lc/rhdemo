@@ -8,7 +8,7 @@
 # STAGE 1 : BUILD
 # Construction de l'application avec Maven et Java 25
 # ───────────────────────────────────────────────────────────────────
-FROM maven:3.10.0-eclipse-temurin-25-noble@sha256:e3760e0213ee8274e8b7926e5ecfcbabcbef93414c5561c4ecb657e435865329 AS builder
+FROM maven:3.10.2-eclipse-temurin-25-noble@sha256:0785522c3d1bd828216ad5c4b4dc4f1a1bc3b24df6a9191086b7ff19b5f3ee05 AS builder
 
 LABEL stage=builder
 

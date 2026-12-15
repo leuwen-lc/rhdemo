@@ -61,7 +61,7 @@ copyartifact:805.v9d1393350780                     # copyArtifacts() - Récupér
 # ────────────────────────────────────────────────────────────────
 antisamy-markup-formatter:173.v680e3a_b_69ff3
 apache-httpcomponents-client-4-api:4.5.14-269.vfa_2321039a_83
-apache-httpcomponents-client-5-api:5.6-193.vf028a_770a_fa_c
+apache-httpcomponents-client-5-api:5.6.5-212.v736928cef226
 asm-api:9.11.1-226.vff833a_e4c58e
 authentication-tokens:1.144.v5ff4a_5ec5c33
 bootstrap5-api:5.3.9-1156.va_4c7fef67c56
